@@ -89,8 +89,14 @@ type Project struct {
 // schema version (they are purely additive):
 //
 //   - found: one entry per (agent, path, mechanism) that found the item, as
-//     {"agent", "path", "mechanism", "provider"?, "disabled"?, "shadowed_by"?}.
+//     {"agent", "path", "mechanism", "provider"?, "disabled"?, "disabled_by"?,
+//     "override"?, "shadowed_by"?}. "disabled_by" is the settings file whose
+//     skillOverrides turned the skill off; "override" is any other
+//     skillOverrides value (not modelled).
 //     Only top-level items carry findings.
+//   - invoke_name: the name the agent lists and invokes the item by, present
+//     only when it differs from "name" (skills synced from claude.ai, for
+//     example "anthropic-skills:pdf").
 //   - load: one entry per agent in "agents", classifying how that agent loads
 //     the item (including child items, classified under their parents), as
 //     {"agent", "state", "reason", "confidence"}. State is one of startup,
@@ -100,6 +106,7 @@ type Project struct {
 type Item struct {
 	ID          string         `json:"id"`
 	Name        string         `json:"name"`
+	InvokeName  string         `json:"invoke_name,omitempty"`
 	Path        string         `json:"path"`
 	Target      string         `json:"target,omitempty"`
 	Aliases     []string       `json:"aliases,omitempty"`
@@ -129,6 +136,8 @@ type Found struct {
 	Mechanism  string `json:"mechanism"`
 	Provider   string `json:"provider,omitempty"`
 	Disabled   bool   `json:"disabled,omitempty"`
+	DisabledBy string `json:"disabled_by,omitempty"`
+	Override   string `json:"override,omitempty"`
 	ShadowedBy string `json:"shadowed_by,omitempty"`
 }
 
@@ -267,7 +276,7 @@ func buildItem(it *discovery.Item, startup map[string][]Startup) Item {
 func buildItemAt(it *discovery.Item, parents []*discovery.Item, startup map[string][]Startup, ctx effective.Context, byItem map[string]usage.Usage) Item {
 	chain := append(append([]*discovery.Item{}, parents...), it)
 	out := Item{
-		ID: it.ID, Name: it.Name, Path: it.Path, Target: it.Target,
+		ID: it.ID, Name: it.Name, InvokeName: it.InvokeName, Path: it.Path, Target: it.Target,
 		Aliases: it.Aliases, Category: string(it.Category), Scope: string(it.Scope),
 		Agents: it.Agents, IsDir: it.IsDir, Virtual: it.Virtual, Missing: it.Missing,
 		DeferredFor: it.DeferredFor, Note: it.Note, Info: it.Info, Config: it.Config,
@@ -291,7 +300,7 @@ func buildItemAt(it *discovery.Item, parents []*discovery.Item, startup map[stri
 	}
 	for _, f := range it.Found {
 		out.Found = append(out.Found, Found{Agent: f.Agent, Path: f.Path, Mechanism: string(f.Mechanism),
-			Provider: f.Provider, Disabled: f.Disabled, ShadowedBy: f.ShadowedBy})
+			Provider: f.Provider, Disabled: f.Disabled, DisabledBy: f.DisabledBy, Override: f.Override, ShadowedBy: f.ShadowedBy})
 	}
 	for _, a := range it.Agents {
 		l := effective.ClassifyPath(chain, a, ctx)

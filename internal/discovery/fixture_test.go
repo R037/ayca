@@ -195,6 +195,8 @@ func TestFixtureFindings(t *testing.T) {
 			"Claude Code system prompt":         discovery.MechBuiltinPrompt,
 			"Session environment":               discovery.MechSessionEnv,
 			"claude.ai connectors":              discovery.MechConnectors,
+			"Claude Code bundled skills":        discovery.MechBundledSkills,
+			"Claude Code built-in MCP servers":  discovery.MechBuiltinMCP,
 			"Launch flags & hook output":        discovery.MechLaunchFlags,
 			"Codex system prompt":               discovery.MechBuiltinPrompt,
 			"Cursor system prompt & User Rules": discovery.MechAppSettings,

@@ -2,6 +2,7 @@ package discovery
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 )
 
@@ -21,6 +22,43 @@ func (c *collector) infoItem(name, markdown string, agents []string) {
 		Info:     markdown,
 		Note:     "not inspectable from disk",
 	})
+}
+
+// Claude Code's built-in skills and MCP servers have no file on disk. The
+// lists below are as of Claude Code 2.1.337 and vary by version.
+var (
+	// BundledSkillsListed are the bundled skills whose names and descriptions
+	// are listed in context at startup.
+	BundledSkillsListed = []string{
+		"claude-api", "claude-approvals", "claude-in-chrome", "code-review", "dataviz",
+		"fewer-permission-prompts", "init", "keybindings-help", "loop", "plugin-authoring", "run",
+		"schedule", "security-review", "ship-local", "simplify", "steward", "update-config",
+	}
+	// BundledSkillsTyped are bundled skills you can only run by typing /name;
+	// they are not listed.
+	BundledSkillsTyped = []string{"design", "skill-doctor"}
+	// BuiltinMCPServers are MCP servers Claude Code provides itself, with
+	// what they are.
+	BuiltinMCPServers = []struct{ Name, What string }{
+		{"claude-in-chrome", "the Chrome extension, turned on with `/chrome` or `--chrome`"},
+		{"claude-artifacts", "artifact publishing tools"},
+	}
+)
+
+// IsBundledSkill reports whether name is a known bundled skill (listed or
+// typed-only).
+func IsBundledSkill(name string) bool {
+	return slices.Contains(BundledSkillsListed, name) || slices.Contains(BundledSkillsTyped, name)
+}
+
+// IsBuiltinMCPServer reports whether name is a known built-in MCP server.
+func IsBuiltinMCPServer(name string) bool {
+	for _, s := range BuiltinMCPServers {
+		if s.Name == name {
+			return true
+		}
+	}
+	return false
 }
 
 func claudeRuntime(c *collector, s claudeSettings, claudeJSON map[string]any) {
@@ -79,6 +117,43 @@ claude.ai → Settings → Connectors.
 	}
 	c.info(MechConnectors, "claude.ai connectors", b.String(), AgentClaude)
 
+	var bs strings.Builder
+	bs.WriteString(`# Claude Code bundled skills
+
+Claude Code ships with skills that have no file on disk, so AYCA can't read
+them. Their names and descriptions are listed in context at the start of every
+session, like your own skills. AYCA doesn't size them.
+
+The list below is as of Claude Code 2.1.337 and varies by version.
+
+## Listed at startup
+
+`)
+	for _, n := range BundledSkillsListed {
+		fmt.Fprintf(&bs, "- %s%s\n", n, overrideTag(s, n))
+	}
+	bs.WriteString("\n## Typed only (`/name`, not listed)\n\n")
+	for _, n := range BundledSkillsTyped {
+		fmt.Fprintf(&bs, "- %s%s\n", n, overrideTag(s, n))
+	}
+	c.info(MechBundledSkills, "Claude Code bundled skills", bs.String(), AgentClaude)
+
+	var ms strings.Builder
+	ms.WriteString(`# Claude Code built-in MCP servers
+
+Claude Code provides some MCP servers itself. They aren't configured in any
+file AYCA reads, so they don't show up under MCP servers. Their tools can
+appear in the system prompt, though Claude Code may defer their definitions
+(tool search). Whether they're active depends on your setup.
+
+The list below is as of Claude Code 2.1.337 and varies by version.
+
+`)
+	for _, srv := range BuiltinMCPServers {
+		fmt.Fprintf(&ms, "- **%s:** %s\n", srv.Name, srv.What)
+	}
+	c.info(MechBuiltinMCP, "Claude Code built-in MCP servers", ms.String(), AgentClaude)
+
 	c.info(MechLaunchFlags, "Launch flags & hook output", `# Launch flags & hook output
 
 Some context is decided each time Claude Code starts, so AYCA can't see it:
@@ -90,4 +165,16 @@ Some context is decided each time Claude Code starts, so AYCA can't see it:
   added to the context. AYCA shows which hooks exist and the scripts they run
   (see *Hooks*), but never runs them, so it can't show their output.
 `, AgentClaude)
+}
+
+// overrideTag marks a bundled skill that skillOverrides sets.
+func overrideTag(s claudeSettings, name string) string {
+	ov, ok := s.skillOverrides[name]
+	switch {
+	case !ok:
+		return ""
+	case ov.value == "off":
+		return " (turned off by skillOverrides)"
+	}
+	return " (skillOverrides sets " + ov.value + ", not modelled)"
 }

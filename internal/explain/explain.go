@@ -433,6 +433,9 @@ func where(chain []*discovery.Item, agent string) []Field {
 			}
 		}
 	}
+	if len(chain) == 1 && top.InvokeName != "" {
+		out = append(out, Field{"Listed as", top.InvokeName})
+	}
 	out = append(out, Field{"Scope", scopeText(top.Scope)})
 	if p := top.Provider(); p != "" {
 		out = append(out, Field{"Provider", strings.Replace(p, "plugin:", "plugin ", 1)})
@@ -529,6 +532,19 @@ func related(chain []*discovery.Item, agent string, ctx effective.Context) []str
 		out = append(out, fmt.Sprintf("Provided by %s, which is disabled in settings, so none of its items load.", strings.Replace(p, "plugin:", "plugin ", 1)))
 	} else if p != "" {
 		out = append(out, fmt.Sprintf("Provided by %s.", strings.Replace(p, "plugin:", "plugin ", 1)))
+	}
+	if top.InvokeName != "" && len(chain) == 1 {
+		out = append(out, fmt.Sprintf("Listed as %s; use that name to invoke it.", top.InvokeName))
+	}
+	for _, f := range top.FindingsFor(agent) {
+		if f.DisabledBy != "" {
+			out = append(out, fmt.Sprintf("Turned off by skillOverrides in %s, so %s does not list it.", ctx.Env.DisplayPath(f.DisabledBy), AgentName(agent)))
+			break
+		}
+		if f.Override != "" {
+			out = append(out, fmt.Sprintf("skillOverrides sets %s (not modelled).", f.Override))
+			break
+		}
 	}
 	if sh := top.ShadowedFor(agent); sh != "" {
 		out = append(out, fmt.Sprintf("Shadowed by %s, which takes precedence for %s.", ctx.Env.DisplayPath(sh), AgentName(agent)))

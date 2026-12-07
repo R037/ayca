@@ -57,18 +57,21 @@ var AllAgents = []string{AgentClaude, AgentCodex, AgentCursor}
 // Item is one discovered piece of context. Items are produced by agent
 // adapters and merged by the registry.
 type Item struct {
-	ID       string
-	Name     string   // display name (relative or ~-shortened path, or server name)
-	Path     string   // absolute path on disk; for MCP servers, the config file
-	Aliases  []string // other paths that resolved to the same file (symlinks, shared dirs)
-	Target   string   // resolved real path when Path is (or goes through) a symlink
-	Category Category
-	Scope    Scope
-	Agents   []string // agents known to read this location
-	IsDir    bool
-	Virtual  bool // not a standalone file (e.g. an MCP server inside a config file)
-	Cycle    bool // symlinked directory pointing back at a directory being listed; not followed
-	Missing  bool // referenced (e.g. by an @import) but not found on disk
+	ID   string
+	Name string // display name (relative or ~-shortened path, or server name)
+	// InvokeName is the name the agent lists and invokes the item by, set
+	// only when it differs from Name (synced claude.ai skills).
+	InvokeName string
+	Path       string   // absolute path on disk; for MCP servers, the config file
+	Aliases    []string // other paths that resolved to the same file (symlinks, shared dirs)
+	Target     string   // resolved real path when Path is (or goes through) a symlink
+	Category   Category
+	Scope      Scope
+	Agents     []string // agents known to read this location
+	IsDir      bool
+	Virtual    bool // not a standalone file (e.g. an MCP server inside a config file)
+	Cycle      bool // symlinked directory pointing back at a directory being listed; not followed
+	Missing    bool // referenced (e.g. by an @import) but not found on disk
 	// DeferredFor lists the agents for which this item is not part of a
 	// session's starting context: nested files loaded on demand, shadowed
 	// files, files the agent likely ignores, and disabled plugins.
@@ -92,7 +95,9 @@ type Finding struct {
 	Path       string
 	Mechanism  Mechanism
 	Provider   string // "plugin:<name>" when contributed by a plugin, else ""
-	Disabled   bool   // the providing plugin is disabled in settings
+	Disabled   bool   // the providing plugin is disabled in settings, or the skill is turned off by skillOverrides
+	DisabledBy string // settings file that turned the item off (skillOverrides); "" for a disabled plugin
+	Override   string // a skillOverrides value other than "off" that applies (not modelled)
 	ShadowedBy string // path of a file that takes precedence for this agent (Codex AGENTS.override.md)
 }
 

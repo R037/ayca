@@ -145,6 +145,7 @@ type estimator struct {
 	out         *Agent
 
 	mcp, ctxHooks    int
+	bundled          bool // Claude Code's bundled skills are listed but not sized
 	conditionalRules int
 	codexProject     []Entry // AGENTS.md files subject to the 32 KiB cap
 	styleFound       bool
@@ -167,7 +168,7 @@ func (e *estimator) add(it *discovery.Item, path string, tokens int, how string)
 }
 
 func (e *estimator) item(it *discovery.Item) {
-	if it.Deferred(e.agent) || it.Missing {
+	if it.Deferred(e.agent) || it.Missing || it.DisabledFor(e.agent) {
 		return
 	}
 	switch it.Category {
@@ -229,6 +230,10 @@ func (e *estimator) item(it *discovery.Item) {
 		}
 	case discovery.CategoryMCP:
 		e.mcp++
+	case discovery.CategoryRuntime:
+		if it.HasMechanism(e.agent, discovery.MechBundledSkills) {
+			e.bundled = true
+		}
 	}
 }
 
@@ -303,6 +308,9 @@ func (e *estimator) finish() {
 		}
 	}
 	e.out.NotCounted = append(e.out.NotCounted, "the built-in system prompt and tool definitions")
+	if e.bundled {
+		e.out.NotCounted = append(e.out.NotCounted, "names and descriptions of Claude Code's bundled skills")
+	}
 	if e.mcp > 0 {
 		e.out.NotCounted = append(e.out.NotCounted, fmt.Sprintf("tool definitions from %d MCP server%s", e.mcp, plural(e.mcp)))
 	}

@@ -266,7 +266,7 @@ func TestLabels(t *testing.T) {
 			t.Errorf("%s lacks label or description", s)
 		}
 	}
-	if RulesBasis == "" || !strings.Contains(RulesBasis, "2.1.328") || !strings.Contains(RulesBasis, "0.167.1") {
+	if RulesBasis == "" || !strings.Contains(RulesBasis, "2.1.337") || !strings.Contains(RulesBasis, "0.167.1") {
 		t.Errorf("RulesBasis = %q", RulesBasis)
 	}
 }

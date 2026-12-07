@@ -16,7 +16,7 @@ import (
 )
 
 // RulesBasis names the versions and sources the loading rules are based on.
-const RulesBasis = "Claude Code 2.1.328 and Codex CLI 0.167.1 (installed versions); Cursor is not installed, so its rules come from the Cursor documentation"
+const RulesBasis = "Claude Code 2.1.337 and Codex CLI 0.167.1 (installed versions); Cursor is not installed, so its rules come from the Cursor documentation"
 
 // State is how an agent loads an item.
 type State string
@@ -143,6 +143,11 @@ func ClassifyPath(chain []*discovery.Item, agent string, ctx Context) Load {
 		if it.DisabledFor(agent) {
 			if p := providerName(it); p != "" {
 				return ld(agent, Disabled, ConfDocumented, "Provided by %s, which is disabled in settings", p)
+			}
+			for _, f := range it.FindingsFor(agent) {
+				if f.DisabledBy != "" {
+					return ld(agent, Disabled, ConfDocumented, "turned off by skillOverrides in %s", displayPath(ctx.Env, f.DisabledBy))
+				}
 			}
 			return ld(agent, Disabled, ConfDocumented, "Disabled in settings")
 		}
@@ -348,6 +353,20 @@ func isScript(it *discovery.Item) bool {
 }
 
 func skillLoad(chain []*discovery.Item, agent string) Load {
+	l := skillLoadBase(chain, agent)
+	if len(chain) == 1 {
+		for _, f := range chain[0].FindingsFor(agent) {
+			if f.Override != "" {
+				l.Reason += fmt.Sprintf("; skillOverrides sets %s (not modelled)", f.Override)
+				l.Confidence = ConfVersionDependent
+				break
+			}
+		}
+	}
+	return l
+}
+
+func skillLoadBase(chain []*discovery.Item, agent string) Load {
 	top, last := chain[0], chain[len(chain)-1]
 	name := skillName(top)
 	if len(chain) > 1 {
@@ -418,7 +437,9 @@ func claudeLoad(chain []*discovery.Item, m discovery.Mechanism, ctx Context) (Lo
 		return outputStyle(last, ctx), true
 	case discovery.MechBuiltinPrompt, discovery.MechSessionEnv:
 		return ld(a, Startup, ConfDocumented, "Built into Claude Code; content not inspectable"), true
-	case discovery.MechConnectors, discovery.MechLaunchFlags:
+	case discovery.MechBundledSkills:
+		return ld(a, Listed, ConfVersionDependent, "Names and descriptions of Claude Code's bundled skills are listed at startup; the set varies by version"), true
+	case discovery.MechConnectors, discovery.MechBuiltinMCP, discovery.MechLaunchFlags:
 		return ld(a, Unknown, ConfRuntimeDependent, "Decided by your account or launch flags at runtime; AYCA cannot see it"), true
 	}
 	return Load{}, false

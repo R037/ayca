@@ -677,6 +677,9 @@ func (m *Model) docMeta(c preview.Content, w int) []string {
 	for _, a := range it.Aliases {
 		lines = append(lines, pathField("Also at", a))
 	}
+	if it.InvokeName != "" {
+		lines = append(lines, field("Listed as", it.InvokeName))
+	}
 	if it.Info == "" && !it.Missing {
 		lines = append(lines, field("File", m.fileDetails(c)))
 	}

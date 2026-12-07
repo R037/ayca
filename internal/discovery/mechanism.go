@@ -24,6 +24,7 @@ const (
 	MechSharedSkills        Mechanism = "shared-skills" // ~/.agents/skills (Codex)
 	MechProjectSkills       Mechanism = "project-skills"
 	MechPluginSkills        Mechanism = "plugin-skills"
+	MechSyncedSkills        Mechanism = "synced-skills" // ~/.claude/skills/synced/<bucket> (skills synced from claude.ai)
 
 	MechUserAgents    Mechanism = "user-agents"
 	MechProjectAgents Mechanism = "project-agents"
@@ -50,6 +51,8 @@ const (
 	MechBuiltinPrompt Mechanism = "builtin-prompt" // Claude Code / Codex system prompt
 	MechSessionEnv    Mechanism = "session-env"    // Claude session environment
 	MechConnectors    Mechanism = "connectors"     // claude.ai connectors
+	MechBundledSkills Mechanism = "bundled-skills" // skills built into Claude Code
+	MechBuiltinMCP    Mechanism = "builtin-mcp"    // MCP servers built into Claude Code
 	MechLaunchFlags   Mechanism = "launch-flags"   // launch flags & hook output
 	MechAppSettings   Mechanism = "app-settings"   // Cursor system prompt & User Rules
 )
@@ -60,11 +63,11 @@ var AllMechanisms = []Mechanism{
 	MechUserInstructions, MechDirInstructions, MechLocalInstructions, MechNestedInstructions,
 	MechImport, MechAutoMemory,
 	MechUserRules, MechProjectRules, MechNestedRules, MechLegacyRules, MechExecPolicy,
-	MechUserSkills, MechSharedSkills, MechProjectSkills, MechPluginSkills,
+	MechUserSkills, MechSharedSkills, MechProjectSkills, MechPluginSkills, MechSyncedSkills,
 	MechUserAgents, MechProjectAgents, MechPluginAgents,
 	MechUserCommands, MechProjectCommands, MechPluginCommands,
 	MechUserOutputStyles, MechProjectOutputStyles, MechPluginOutputStyles,
 	MechUserHooks, MechProjectHooks, MechLocalHooks, MechPluginHooks,
 	MechUserMCP, MechProjectMCP, MechLocalMCP, MechPluginMCP,
-	MechBuiltinPrompt, MechSessionEnv, MechConnectors, MechLaunchFlags, MechAppSettings,
+	MechBuiltinPrompt, MechSessionEnv, MechConnectors, MechBundledSkills, MechBuiltinMCP, MechLaunchFlags, MechAppSettings,
 }

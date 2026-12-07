@@ -243,7 +243,7 @@ Press `e` for the full explanation, which answers five questions:
 | Only when invoked | Loaded only when you call it (`/prompts:<name>` in Codex, manual Cursor rules, skills with `disable-model-invocation`). |
 | Runs on events | A hook. It isn't context itself, but its output can be (SessionStart, UserPromptSubmit). |
 | Enforced by the program | Applied by the agent program, never sent to the model (Codex `.rules` execution policy). |
-| Disabled / Shadowed / Not loaded | Present on disk but not used: a disabled plugin, an `AGENTS.md` overridden by `AGENTS.override.md`, a file above the Codex project root, a broken import. |
+| Disabled / Shadowed / Not loaded | Present on disk but not used: a disabled plugin, a skill turned off by `skillOverrides`, an `AGENTS.md` overridden by `AGENTS.override.md`, a file above the Codex project root, a broken import. |
 | Unknown | Depends on runtime state (MCP servers, claude.ai connectors, launch flags). |
 
 *Listed* and *Startup* describe what takes up context before you type
@@ -400,11 +400,17 @@ the full explanation.
 its absolute path, scope, the agents that read it, size, estimated tokens and
 whether it loads at session start, followed by the startup budget per agent.
 The format is versioned (`schema_version`, still `1`). Two optional fields
-were added without breaking it:
+were added without breaking it (`usage`, `usage_history` and `usage_unmatched`
+are described under [Usage history](#usage-history)):
 
 - `found`: how each agent finds the item. Each entry has `agent`, `path`,
   `mechanism` (for example `user-skills` or `nested-instructions`), and
-  `provider`, `disabled` and `shadowed_by` when they apply.
+  `provider`, `disabled`, `disabled_by` (the settings file whose
+  `skillOverrides` turned a skill off), `override` (any other `skillOverrides`
+  value) and `shadowed_by` when they apply.
+- `invoke_name`: the name the agent lists and invokes the item by, present only
+  when it differs from `name`. Skills synced from claude.ai have one, for
+  example `anthropic-skills:pdf`.
 - `load`: the loading state per agent. Each entry has `agent`, `state` (one
   of the [loading states](#loading-states) as `startup`, `listed`,
   `on-demand`, `conditional`, `invocation`, `event`, `enforced`, `disabled`,
@@ -489,7 +495,7 @@ to 6 levels deep, skips hidden, `node_modules`, `vendor`, `dist`, `build` and
 | `@imports` | expanded under every CLAUDE.md, up to 5 levels deep, ignoring code blocks | | | |
 | Memory | `~/.claude/projects/<project>/memory/` (auto memory; `MEMORY.md` loads every session) | | | |
 | Rules | `<dir>/.claude/rules/**/*.md` | | `~/.claude/rules/**/*.md` | |
-| Skills | `<dir>/.claude/skills/*/SKILL.md` | | `~/.claude/skills/**/SKILL.md`, plugin skills | |
+| Skills | `<dir>/.claude/skills/*/SKILL.md` | | `~/.claude/skills/**/SKILL.md`, synced claude.ai skills (`~/.claude/skills/synced/<bucket>/<name>/SKILL.md`), plugin skills | |
 | Subagents | `<dir>/.claude/agents/` | | `~/.claude/agents/`, plugin `agents/` | |
 | Commands | `<dir>/.claude/commands/` | | `~/.claude/commands/`, plugin `commands/` | |
 | Output styles | `<dir>/.claude/output-styles/` | | `~/.claude/output-styles/`, plugin `output-styles/` | |
@@ -501,6 +507,25 @@ The managed policy directory is `/etc/claude-code` on Linux,
 `C:\Program Files\ClaudeCode` on Windows. `$CLAUDE_CONFIG_DIR` is honoured.
 Plugins come from `~/.claude/plugins/installed_plugins.json`. Plugins disabled
 in `settings.json` are marked as disabled. The active `outputStyle` is noted.
+
+**Synced claude.ai skills.** Claude Code syncs the skills of your claude.ai
+account into `~/.claude/skills/synced/<bucket>/`. AYCA lists them with the
+`synced-skills` mechanism instead of as plain user skills. Each bucket has a
+`manifest.json`, and its `source` decides the name Claude Code lists and
+invokes a skill by: `anthropic` and `anthropic-example` skills are
+`anthropic-skills:<name>`, `plugin` skills are `<name>:<name>`, and any other
+source uses the bare name. That last rule is version-dependent. AYCA shows
+this as "Listed as" and as `invoke_name`, and matches usage by it. A missing
+manifest means bare names; a malformed one adds a warning.
+
+**`skillOverrides`.** The `skillOverrides` map in `settings.json` (user,
+project, local and managed files; the later file wins) is matched against each
+skill's qualified name, then its folder name, then its frontmatter `name`.
+`"off"` marks the skill as disabled ("turned off by skillOverrides in
+<file>"): it appears under *Not loaded* in the Effective view and doesn't
+count towards the startup budget. Any other value leaves the state alone and
+adds the note "skillOverrides sets <value> (not modelled)", marked
+version-dependent.
 
 ### Codex
 
@@ -548,6 +573,13 @@ doesn't exist:
 - the built-in system prompts of Claude Code, Codex and Cursor
 - Claude Code's session environment (working directory, platform, date,
   git status)
+- Claude Code's bundled skills (`init`, `simplify`, `security-review`, …).
+  They have no file, but their names and descriptions are listed at startup.
+  AYCA shows the names known as of Claude Code 2.1.337, which varies by
+  version, and doesn't size them.
+- Claude Code's built-in MCP servers (`claude-in-chrome`, `claude-artifacts`).
+  No file AYCA reads configures them, and their tool definitions may be
+  deferred.
 - claude.ai account connectors. AYCA lists connectors that `~/.claude.json`
   records as used on this machine, clearly marked as history rather than
   current state.
@@ -589,13 +621,14 @@ What counts:
 | Codex project `AGENTS.md` files | full text, capped at 32 KiB in total (`project_doc_max_bytes`) |
 
 What doesn't count: nested files (they load on demand), shadowed files, files
-an agent likely ignores, disabled plugins, conditional rules, Codex `.rules`
+an agent likely ignores, disabled plugins, skills turned off by `skillOverrides`,
+conditional rules, Codex `.rules`
 (they're enforced by the CLI, not sent to the model), and Codex prompts and
 Cursor commands (they load only when typed).
 
 The panel also lists what AYCA knows is there but can't size: the built-in
-system prompt and tool definitions, the tools of each MCP server, and the
-output of SessionStart and UserPromptSubmit hooks. These are often the
+system prompt and tool definitions, the names and descriptions of Claude
+Code's bundled skills, the tools of each MCP server, and the output of SessionStart and UserPromptSubmit hooks. These are often the
 largest part of the real total, so treat the percentage as a lower bound.
 Tokens are estimated as bytes ÷ 4. The windows default to 200k for Claude
 Code and Cursor and 272k for Codex, but the real size depends on the model;
@@ -624,11 +657,20 @@ and a subagent's calls count toward the session that started it. Items that
 load in every project (user-level skills and servers) show sessions from all
 projects, and `here` shows the sessions inside the current project. Items that
 belong to one project count only that project. A skill's name is matched with
-its folder and its frontmatter `name`; `plugin:name` goes to that plugin's
-item first. If two items match one name, both are credited and marked
+its folder, its frontmatter `name` and, for a synced claude.ai skill, its
+qualified name (`anthropic-skills:pdf`), which matches exactly before
+anything else; otherwise `plugin:name` goes to that plugin's item first. If two items match one name, both are credited and marked
 `ambiguous`. Built-in subagents (such as `Explore`) and built-in slash
 commands aren't items: the first are listed under `builtin` in `usage_history`,
 the second are ignored. Uses that match nothing go to `usage_unmatched`.
+
+A skill or command that matches nothing on disk but is one of Claude Code's
+bundled skills (the bare name, after any prefix) is credited to the
+*Claude Code bundled skills* item, with calls per skill in its `tools` map.
+An MCP server that matches no configured server but is built in
+(`claude-in-chrome`, `claude-artifacts`) is credited to *Claude Code built-in
+MCP servers*, with calls per server. Items on disk always win over these
+lists.
 
 claude.ai connectors (`claude_ai_<Name>` servers) are counted on the claude.ai
 connectors item. Its `tools` map holds calls per connector, keyed by the
@@ -652,7 +694,7 @@ doesn't parse is ignored, because the file may still be written.
 
 Loading states and explanations come from explicit, per-agent rules in
 `internal/effective` and `internal/explain`. They are based on Claude Code
-2.1.328 and Codex CLI 0.167.1 (the versions installed when the rules were
+2.1.337 and Codex CLI 0.167.1 (the versions installed when the rules were
 written) and on Cursor's documentation (Cursor itself wasn't installed). The
 main assumptions:
 
@@ -675,6 +717,10 @@ main assumptions:
   Auto Attached, a description alone makes it Agent Requested, and anything
   else is Manual. Nested `AGENTS.md` and `.cursor/rules` apply when the agent
   works in that directory.
+- **Bundled skills** of Claude Code are listed at startup like your own, so
+  AYCA marks that runtime item *Listed*, *version-dependent*. The
+  `skillOverrides` setting turns skills off (`"off"`); other values aren't
+  modelled.
 - **MCP servers** are marked *Unknown*. Their tools appear only once a server
   starts, project servers may need approval, and agents can defer tool
   definitions. AYCA never starts servers.

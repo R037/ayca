@@ -19,13 +19,14 @@ var builtinSubagents = map[string]bool{
 }
 
 // Built-in slash commands of Claude Code. They aren't items on disk and
-// aren't reported as unmatched.
+// aren't reported as unmatched. Names that are bundled skills (init,
+// security-review, ...) are credited to the bundled-skills item instead.
 var builtinCommands = func() map[string]bool {
 	m := map[string]bool{}
 	for _, c := range strings.Fields(`add-dir agents bug clear color compact config context copy cost
-		diff doctor effort exit export fast feedback help hooks ide init install-github-app keybindings login
+		diff doctor effort exit export fast feedback help hooks ide install-github-app keybindings login
 		logout mcp memory model output-style permissions plugin plugins pr-comments privacy-settings quit
-		release-notes remote-control rename restart resume review rewind security-review status statusline
+		release-notes remote-control rename restart resume review rewind status statusline
 		tasks terminal-setup theme todos upgrade usage vim voice web-setup bashes branch btw chrome
 		desktop extra-usage insights loop mobile passes rate-limits schedule stats stickers think-back
 		fork`) {
@@ -95,6 +96,8 @@ type target struct {
 	provider  string // "plugin:<name>" or ""
 	scope     discovery.Scope
 	connector bool // the claude.ai connectors runtime item
+	bundled   bool // the Claude Code bundled skills runtime item
+	builtin   bool // the Claude Code built-in MCP servers runtime item
 	acc       acc
 }
 
@@ -140,7 +143,9 @@ func collectTargets(items []discovery.Item, agent string) []*target {
 		}
 		switch {
 		case it.Category == discovery.CategorySkill && it.IsDir:
-			names := []string{it.Name}
+			// InvokeName is the qualified name of a synced skill
+			// (anthropic-skills:pdf), which Claude Code invokes it by.
+			names := []string{it.InvokeName, it.Name}
 			if n := frontmatter.Map(readFields(filepath.Join(it.Path, "SKILL.md")))["name"]; n != "" {
 				names = append(names, n)
 			}
@@ -154,8 +159,12 @@ func collectTargets(items []discovery.Item, agent string) []*target {
 				names = append(names, "plugin_"+normServer(p)+"_"+normServer(it.Name))
 			}
 			out = append(out, &target{id: it.ID, kind: KindMCP, names: uniq(names), provider: prov, scope: it.Scope})
-		case it.Category == discovery.CategoryRuntime && it.Name == "claude.ai connectors" && agent == discovery.AgentClaude:
+		case it.Category == discovery.CategoryRuntime && agent == discovery.AgentClaude && it.HasMechanism(agent, discovery.MechConnectors):
 			out = append(out, &target{id: it.ID, kind: KindMCP, scope: it.Scope, connector: true})
+		case it.Category == discovery.CategoryRuntime && agent == discovery.AgentClaude && it.HasMechanism(agent, discovery.MechBundledSkills):
+			out = append(out, &target{id: it.ID, kind: KindSkill, scope: it.Scope, bundled: true})
+		case it.Category == discovery.CategoryRuntime && agent == discovery.AgentClaude && it.HasMechanism(agent, discovery.MechBuiltinMCP):
+			out = append(out, &target{id: it.ID, kind: KindMCP, scope: it.Scope, builtin: true})
 		}
 	}
 	return out
@@ -200,12 +209,17 @@ func buildIndex(ts []*target, kinds ...string) index {
 	return idx
 }
 
-// find matches a skill, subagent or command name. A plugin prefix
-// ("plugin:name") is tried against the plugin's own items first.
+// find matches a skill, subagent or command name. An exact name wins (this
+// is how a synced skill's qualified name, "anthropic-skills:pdf", matches).
+// Otherwise a plugin prefix ("plugin:name") is tried against the plugin's own
+// items first, then the bare name.
 func (idx index) find(name string) []*target {
+	if ts := idx[name]; len(ts) > 0 {
+		return ts
+	}
 	p, rest, ok := strings.Cut(name, ":")
 	if !ok {
-		return idx[name]
+		return nil
 	}
 	var own []*target
 	for _, t := range idx[rest] {
@@ -215,9 +229,6 @@ func (idx index) find(name string) []*target {
 	}
 	if len(own) > 0 {
 		return own
-	}
-	if ts := idx[name]; len(ts) > 0 { // e.g. a command in a subfolder: "dir:name"
-		return ts
 	}
 	return idx[rest]
 }
@@ -397,11 +408,28 @@ func scanClaude(res discovery.Result, opts Options, rep *Report) {
 	agents := buildIndex(targets, KindSubagent)
 	commands := buildIndex(targets, KindCommand)
 	servers := buildIndex(targets, KindMCP)
-	var connectors *target
+	var connectors, bundled, builtinMCP *target
 	for _, t := range targets {
-		if t.connector {
+		switch {
+		case t.connector:
 			connectors = t
+		case t.bundled:
+			bundled = t
+		case t.builtin:
+			builtinMCP = t
 		}
+	}
+	// bundledName is the bare name of a skill or command that is a Claude
+	// Code bundled skill ("" when it is not one). Items on disk are tried
+	// first, so a skill of the same name on disk wins.
+	bundledName := func(name string) string {
+		if i := strings.LastIndex(name, ":"); i >= 0 {
+			name = name[i+1:]
+		}
+		if bundled != nil && discovery.IsBundledSkill(name) {
+			return name
+		}
+		return ""
 	}
 
 	credit := func(ts []*target, g *group, toolAs string) {
@@ -425,6 +453,8 @@ func scanClaude(res discovery.Result, opts Options, rep *Report) {
 		case KindSkill:
 			if ts := skills.find(g.name); len(ts) > 0 {
 				credit(ts, g, "")
+			} else if n := bundledName(g.name); n != "" {
+				credit([]*target{bundled}, g, n)
 			} else {
 				unmatched(g)
 			}
@@ -445,6 +475,8 @@ func scanClaude(res discovery.Result, opts Options, rep *Report) {
 				credit(ts, g, "")
 			} else if ts := skills.find(g.name); len(ts) > 0 {
 				credit(ts, g, "")
+			} else if n := bundledName(g.name); n != "" {
+				credit([]*target{bundled}, g, n)
 			} else if !builtinCommands[g.name] && !strings.HasPrefix(g.name, "mcp__") {
 				unmatched(g)
 			}
@@ -453,6 +485,8 @@ func scanClaude(res discovery.Result, opts Options, rep *Report) {
 				credit([]*target{connectors}, g, name)
 			} else if ts := servers.find(g.name); len(ts) > 0 {
 				credit(ts, g, "")
+			} else if builtinMCP != nil && discovery.IsBuiltinMCPServer(g.name) {
+				credit([]*target{builtinMCP}, g, g.name)
 			} else {
 				unmatched(g)
 			}

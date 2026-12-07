@@ -248,12 +248,17 @@ func (c *collector) fileDir(dir, name string, cat Category, exts []string, scope
 }
 
 // skills adds every skill (a directory containing SKILL.md) found under dir,
-// looking up to three levels deep to cover grouped/synced layouts.
+// looking up to three levels deep to cover grouped layouts.
 func (c *collector) skills(dir string, scope Scope, note string, agents ...string) {
-	c.skillsAt(dir, scope, note, agents, 0)
+	c.skillsAt(dir, scope, note, agents, 0, "")
 }
 
-func (c *collector) skillsAt(dir string, scope Scope, note string, agents []string, depth int) {
+// skillsExcept is skills, but does not descend into the directory skip.
+func (c *collector) skillsExcept(dir, skip string, scope Scope, note string, agents ...string) {
+	c.skillsAt(dir, scope, note, agents, 0, skip)
+}
+
+func (c *collector) skillsAt(dir string, scope Scope, note string, agents []string, depth int, skip string) {
 	if depth > 2 {
 		return
 	}
@@ -267,27 +272,38 @@ func (c *collector) skillsAt(dir string, scope Scope, note string, agents []stri
 			continue
 		}
 		p := filepath.Join(dir, e.Name())
+		if p == skip {
+			continue
+		}
 		fi, ok := c.stat(p)
 		if !ok || !fi.IsDir() {
 			continue
 		}
-		skillFile := filepath.Join(p, "SKILL.md")
-		if sf, ok := c.stat(skillFile); ok && sf.Mode().IsRegular() {
-			id := realPath(p)
-			c.add(Item{
-				Name:     e.Name(),
-				Path:     p,
-				Category: CategorySkill,
-				Scope:    scope,
-				Agents:   agents,
-				IsDir:    true,
-				Note:     note,
-				Children: c.listDir(p, id, CategorySkill, scope, agents, nil, 0),
-			})
+		if it, ok := c.skillItem(p, scope, note, agents); ok {
+			c.add(it)
 			continue
 		}
-		c.skillsAt(p, scope, note, agents, depth+1)
+		c.skillsAt(p, scope, note, agents, depth+1, skip)
 	}
+}
+
+// skillItem builds the item for the skill directory p (false when p has no
+// SKILL.md).
+func (c *collector) skillItem(p string, scope Scope, note string, agents []string) (Item, bool) {
+	sf, ok := c.stat(filepath.Join(p, "SKILL.md"))
+	if !ok || !sf.Mode().IsRegular() {
+		return Item{}, false
+	}
+	return Item{
+		Name:     filepath.Base(p),
+		Path:     p,
+		Category: CategorySkill,
+		Scope:    scope,
+		Agents:   agents,
+		IsDir:    true,
+		Note:     note,
+		Children: c.listDir(p, realPath(p), CategorySkill, scope, agents, nil, 0),
+	}, true
 }
 
 // listDir returns child items for the contents of dir. keep filters files
