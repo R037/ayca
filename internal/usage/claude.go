@@ -231,6 +231,7 @@ type fileResult struct {
 	active    bool // at least one record in the window
 	malformed int
 	err       error
+	session   string // Codex: the session the file belongs to
 }
 
 // listFiles returns every transcript file that may be in the window.
@@ -285,7 +286,12 @@ func listFiles(projects string, since time.Time) ([]fileJob, []discovery.Warning
 // parseFiles scans the files with a worker pool. Results come back in job
 // order, so merging them is deterministic.
 func parseFiles(jobs []fileJob, since time.Time) []fileResult {
-	results := make([]fileResult, len(jobs))
+	return runPool(jobs, func(j fileJob) fileResult { return parseFile(j, since) })
+}
+
+// runPool applies f to every job on GOMAXPROCS workers, keeping job order.
+func runPool[J, R any](jobs []J, f func(J) R) []R {
+	results := make([]R, len(jobs))
 	idx := make(chan int)
 	var wg sync.WaitGroup
 	for range max(1, min(runtime.GOMAXPROCS(0), len(jobs))) {
@@ -293,7 +299,7 @@ func parseFiles(jobs []fileJob, since time.Time) []fileResult {
 		go func() {
 			defer wg.Done()
 			for i := range idx {
-				results[i] = parseFile(jobs[i], since)
+				results[i] = f(jobs[i])
 			}
 		}()
 	}

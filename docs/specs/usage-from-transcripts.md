@@ -1,6 +1,6 @@
 # Spec: usage from local transcripts
 
-Status: draft · Target: v0.3.0
+Status: phases 1-3 implemented · Target: v0.3.0
 
 ## Why
 
@@ -81,20 +81,46 @@ the output has to say so.
 ### Codex
 
 Files: `$CODEX_HOME/sessions/YYYY/MM/DD/rollout-*.jsonl`, and
-`$CODEX_HOME/archived_sessions/*.jsonl` if it exists.
+`$CODEX_HOME/archived_sessions/*.jsonl` if it exists. If `sessions` doesn't
+exist, the history is `available: true` with zero sessions.
 
-Each line is `{"timestamp", "type", "payload"}`. Session id and `cwd` come
-from the `session_meta` record (`payload.id` or `payload.session_id`, and
-`payload.cwd`). Records of type `turn_context` may change `cwd`.
+Each line is `{"timestamp", "type", "payload"}`.
+
+- `session_meta`: `payload.id` (or `session_id`), `payload.cwd`,
+  `payload.parent_thread_id`. A thread with a `parent_thread_id` is a subagent
+  or reviewer thread: its uses count toward the parent session.
+- `turn_context`: `payload.cwd` (may change `cwd` for the records after it)
+  and `payload.turn_id`.
 
 | Signal | Where | Gives |
 | --- | --- | --- |
-| MCP tool | `type: "event_msg"`, `payload.type: "item_completed"`, `payload.item.type: "McpToolCall"` with `item.server` and `item.tool`. Older versions: `payload.type: "mcp_tool_call_end"` with `invocation.server` and `invocation.tool` | MCP server use |
-| Skill | Codex has no skill tool: the model reads `SKILL.md` itself. Count a use when a `CommandExecution` item's `command` (or a `function_call`/`custom_tool_call` input) contains the path of a discovered skill's `SKILL.md`, or of one of its aliases, or matches `skills/<name>/SKILL.md` | skill use, `confidence: inferred` |
-| Custom prompt | A `UserMessage` whose text starts with `/prompts:<name>` | command use |
+| MCP tool | `type: "event_msg"`, `payload.type: "item_completed"`, `payload.item.type: "McpToolCall"` with `item.server`, `item.tool` and a unique `item.id`. Older versions: `payload.type: "mcp_tool_call_end"` with `call_id` and `invocation.server` / `invocation.tool` | MCP server use |
+| Skill | Codex has no skill tool: the model reads `SKILL.md` itself. A use is a read of a discovered Codex skill's `SKILL.md`, seen in a `CommandExecution` item's `parsed_cmd[].path` (a `read` entry) and `command` (a string or a list), and in the input of a `response_item` `custom_tool_call` (the `exec` tool, JavaScript) or `function_call` (`arguments`, older versions). The model sometimes reads through `exec` without a matching `CommandExecution`, so all of them are scanned | skill use, `inferred: true` |
+| Custom prompt | A `UserMessage` item whose text starts (after trimming) with `/prompts:<name>` | command use |
 
-Remove duplicates by `item.id` or `call_id`, and if neither is there, by the
-whole line.
+**Skill paths.** The match set is built from each Codex skill item's `Path`,
+`Target` and `Aliases`, each joined with `/SKILL.md`, in absolute and `~/`
+form. If none matches, fall back to `/<folder name>/SKILL.md` when exactly one
+Codex skill has that folder name. Only the matched skill is kept, never the
+command or input. **At most one use per skill per turn** is counted (by
+`turn_id`, or by session plus the latest `turn_context` when there is none),
+since the same read shows up as a `custom_tool_call` and a `CommandExecution`,
+and a model may re-read the file.
+
+**Built-in server.** The `codex` MCP server (`list_mcp_resources`,
+`list_mcp_resource_templates`) is Codex's own resource tool: it goes to
+`builtin` in the history, not to `unmatched`.
+
+Remove duplicates by `item.id` (MCP calls, prompts) or `call_id`, and if
+neither is there, by the whole line. Skills are deduplicated per turn, as
+above. The `command`, `aggregated_output`, tool inputs and results and message
+text are never kept: `aggregated_output` isn't decoded at all, and the others
+are inspected while decoding for the known paths and the `/prompts:` prefix.
+
+**Window.** Files are skipped only when their modification time is before
+`--since` (the folder date is the session's start day, so it can't be used:
+a long session keeps writing to its original file). Records are filtered by
+their own timestamp.
 
 ### Cursor
 
@@ -249,6 +275,12 @@ The changes are additive, so `schema_version` stays `1`.
   `{"sessions", "calls", "here", "first_used", "last_used", "tools",
   "ambiguous", "inferred"}`. Leave it out when usage wasn't scanned. Report
   `{"sessions": 0}` when it was scanned and nothing was found.
+- `usage` is the combined usage over all scanned agents (sessions and calls
+  summed, first and last as min and max, tools merged, `ambiguous` and
+  `inferred` OR'd). `usage_by_agent: {"claude": {...}, "codex": {...}}` holds
+  the same fields per agent, on each item with usage from a scanned agent.
+  `Report.ByAgent` (agent, then item ID) backs it; `--list` and the per-agent
+  TUI views use it.
 - A top-level `usage_history`: one entry per agent with `available`,
   `reason`, `files`, `sessions`, `from` and `to`.
 - A top-level `usage_unmatched`.
@@ -338,7 +370,7 @@ Use synthetic fixtures in `internal/testfixture` and never real transcripts.
    `--list`, `--since` and `--no-usage`. Includes the privacy test.
 2. TUI: asynchronous scan, badges, the preview line, the budget panel and the
    header.
-3. The Codex parser.
+3. The Codex parser (done), with usage per agent (`by_agent`, `usage_by_agent`).
 4. Updates to the prune-context skill and the README.
 
 Each phase can be released on its own.

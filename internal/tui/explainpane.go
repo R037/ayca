@@ -203,7 +203,7 @@ AYCA is read-only and offline. It never runs or fetches anything it finds.
 
 ## Usage
 
-The badges after names (` + "`12×`" + ` sessions, or ` + "`unused`" + `) show how often a skill, subagent, command or MCP server was used, counted from your local Claude Code transcripts. ` + "`ayca --no-usage`" + ` turns them off and reads no transcripts.
+The badges after names (` + "`12×`" + ` sessions, or ` + "`unused`" + `) show how often a skill, subagent, command or MCP server was used, counted from your local Claude Code and Codex session files (Codex skills are inferred from SKILL.md reads). ` + "`ayca --no-usage`" + ` turns them off and reads no transcripts.
 
 ## Tree
 

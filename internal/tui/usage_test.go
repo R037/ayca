@@ -29,11 +29,10 @@ func findItem(items []discovery.Item, name string) *discovery.Item {
 // synth builds a synthetic report: frontend-design used, pdf and ship unused.
 func synth(m Model, sessions int) usage.Report {
 	now := time.Now()
-	rep := usage.Report{ByItem: map[string]usage.Usage{}}
+	rep := usage.Report{ByItem: map[string]usage.Usage{}, ByAgent: map[string]map[string]usage.Usage{discovery.AgentClaude: {}}}
 	h := usage.History{Agent: discovery.AgentClaude, Available: true, Sessions: sessions, Files: 3,
 		From: now.AddDate(0, 0, -30), To: now}
 	rep.History = []usage.History{h,
-		{Agent: discovery.AgentCodex, Reason: usage.CodexReason},
 		{Agent: discovery.AgentCursor, Reason: usage.CursorReason}}
 	for _, n := range []string{"frontend-design", "pdf", "reviewer.md", "ship.md", "linear"} {
 		it := findItem(m.base.Items, n)
@@ -48,6 +47,7 @@ func synth(m Model, sessions int) usage.Report {
 			u = usage.Usage{Sessions: 5, Calls: 9, Here: 1, LastUsed: now.Add(-2 * time.Hour), Tools: map[string]int{"list_issues": 6, "get_issue": 3}}
 		}
 		rep.ByItem[it.ID] = u
+		rep.ByAgent[discovery.AgentClaude][it.ID] = u
 	}
 	return rep
 }
@@ -201,7 +201,7 @@ func TestUsageEmptyAndUnavailable(t *testing.T) {
 	}
 	m = expandAll(m)
 	out = text(m)
-	if !strings.Contains(out, "usage: n/a (not read yet)") || strings.Contains(out, "unused") {
+	if !strings.Contains(out, "usage: n/a (not scanned)") || strings.Contains(out, "unused") {
 		t.Errorf("codex:\n%s", out)
 	}
 	for m.agent != discovery.AgentCursor {
@@ -361,5 +361,61 @@ func TestMetaLabelsKeepAGap(t *testing.T) {
 	}
 	if !found {
 		t.Errorf("Listed line missing or misaligned: %q", m.docMeta(c, 120))
+	}
+}
+
+// An item read by both agents: the per-agent views show that agent's usage,
+// the Inventory the combined usage, and Codex skill use is marked inferred.
+func TestUsagePerAgentCodex(t *testing.T) {
+	m := withUsage(t, 260, 50)
+	rep := synth(m, 32)
+	now := time.Now()
+	pdf := findItem(m.base.Items, "pdf")
+	cl := usage.Usage{Sessions: 12, Calls: 20, Here: 2, FirstUsed: now.AddDate(0, 0, -20), LastUsed: now.Add(-72 * time.Hour)}
+	cx := usage.Usage{Sessions: 3, Calls: 4, Here: 1, FirstUsed: now.AddDate(0, 0, -5), LastUsed: now.Add(-2 * time.Hour), Inferred: true}
+	rep.ByAgent[discovery.AgentClaude][pdf.ID] = cl
+	rep.ByAgent[discovery.AgentCodex] = map[string]usage.Usage{pdf.ID: cx}
+	rep.ByItem[pdf.ID] = usage.Usage{Sessions: 15, Calls: 24, Here: 3, FirstUsed: cl.FirstUsed, LastUsed: cx.LastUsed, Inferred: true}
+	rep.History = append(rep.History, usage.History{Agent: discovery.AgentCodex, Available: true, Sessions: 7, Files: 7,
+		From: now.AddDate(0, 0, -10), To: now})
+	m = deliver(m, rep)
+
+	// Claude Code view: its own numbers, no inferred note.
+	m = key(m, "1")
+	m = expandAll(m)
+	m = selectNode(t, m, itemNamed("pdf"))
+	if out := text(m); !strings.Contains(out, "12 sessions") || strings.Contains(out, "inferred") {
+		t.Errorf("claude pdf:\n%s", out)
+	}
+	// Codex view: a badge, and the muted inferred note in the preview.
+	for m.agent != discovery.AgentCodex {
+		m = key(m, "a")
+	}
+	m = expandAll(m)
+	m = selectNode(t, m, itemNamed("pdf"))
+	out := text(m)
+	for _, want := range []string{"pdf 3×", "3 sessions · 4 calls", "inferred from SKILL.md reads", "usage: 7 sessions since"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("codex view missing %q:\n%s", want, out)
+		}
+	}
+	md := m.explainMarkdown()
+	for _, want := range []string{"Used in **3 sessions**", "Inferred from SKILL.md reads", "Codex's session transcripts"} {
+		if !strings.Contains(md, want) {
+			t.Errorf("codex explanation missing %q:\n%s", want, md)
+		}
+	}
+	if strings.Contains(md, "30 days") {
+		t.Errorf("the Claude Code retention note doesn't apply to Codex:\n%s", md)
+	}
+	// Inventory: combined usage over both agents, header sums their sessions.
+	m = key(m, "4")
+	m = expandAll(m)
+	out = text(m)
+	if !strings.Contains(out, "usage: 39 sessions since") {
+		t.Errorf("inventory header should sum the agents:\n%s", out)
+	}
+	if b, _ := m.usageBadge(pdf); b != "15×" {
+		t.Errorf("inventory badge = %q, want 15×", b)
 	}
 }

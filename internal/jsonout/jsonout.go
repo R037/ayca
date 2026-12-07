@@ -127,6 +127,9 @@ type Item struct {
 	Found       []Found        `json:"found,omitempty"`
 	Load        []Load         `json:"load,omitempty"`
 	Usage       *Usage         `json:"usage,omitempty"`
+	// UsageByAgent is the same per agent that read the item ("claude", "codex");
+	// "usage" is the combined total.
+	UsageByAgent map[string]Usage `json:"usage_by_agent,omitempty"`
 }
 
 // Found records one way an agent finds an item.
@@ -198,10 +201,6 @@ func Build(res discovery.Result, rep budget.Report, version string) Doc {
 
 // BuildWithUsage is Build plus the usage report (nil: no usage fields).
 func BuildWithUsage(res discovery.Result, rep budget.Report, version string, ur *usage.Report) Doc {
-	var byItem map[string]usage.Usage
-	if ur != nil {
-		byItem = ur.ByItem
-	}
 	d := Doc{
 		SchemaVersion: SchemaVersion,
 		AycaVersion:   version,
@@ -232,7 +231,7 @@ func BuildWithUsage(res discovery.Result, rep budget.Report, version string, ur 
 
 	ctx := effective.ContextOf(res)
 	for i := range res.Items {
-		d.Items = append(d.Items, buildItemAt(&res.Items[i], nil, startup, ctx, byItem))
+		d.Items = append(d.Items, buildItemAt(&res.Items[i], nil, startup, ctx, ur))
 	}
 	for _, a := range rep.Agents {
 		ag := Agent{
@@ -273,7 +272,7 @@ func buildItem(it *discovery.Item, startup map[string][]Startup) Item {
 
 // buildItemAt converts it; parents are its ancestors (outermost first), so
 // children are classified under their parents.
-func buildItemAt(it *discovery.Item, parents []*discovery.Item, startup map[string][]Startup, ctx effective.Context, byItem map[string]usage.Usage) Item {
+func buildItemAt(it *discovery.Item, parents []*discovery.Item, startup map[string][]Startup, ctx effective.Context, ur *usage.Report) Item {
 	chain := append(append([]*discovery.Item{}, parents...), it)
 	out := Item{
 		ID: it.ID, Name: it.Name, InvokeName: it.InvokeName, Path: it.Path, Target: it.Target,
@@ -292,11 +291,21 @@ func buildItemAt(it *discovery.Item, parents []*discovery.Item, startup map[stri
 		}
 	}
 	for i := range it.Children {
-		out.Children = append(out.Children, buildItemAt(&it.Children[i], chain, startup, ctx, byItem))
+		out.Children = append(out.Children, buildItemAt(&it.Children[i], chain, startup, ctx, ur))
 	}
-	if u, ok := byItem[it.ID]; ok {
-		out.Usage = &Usage{Sessions: u.Sessions, Calls: u.Calls, Here: u.Here, FirstUsed: utc(u.FirstUsed), LastUsed: utc(u.LastUsed),
-			Tools: u.Tools, Ambiguous: u.Ambiguous, Inferred: u.Inferred}
+	if ur != nil {
+		if u, ok := ur.ByItem[it.ID]; ok {
+			c := jsonUsage(u)
+			out.Usage = &c
+			for _, a := range discovery.AllAgents {
+				if au, ok := ur.For(a, it.ID); ok {
+					if out.UsageByAgent == nil {
+						out.UsageByAgent = map[string]Usage{}
+					}
+					out.UsageByAgent[a] = jsonUsage(au)
+				}
+			}
+		}
 	}
 	for _, f := range it.Found {
 		out.Found = append(out.Found, Found{Agent: f.Agent, Path: f.Path, Mechanism: string(f.Mechanism),
@@ -307,6 +316,11 @@ func buildItemAt(it *discovery.Item, parents []*discovery.Item, startup map[stri
 		out.Load = append(out.Load, Load{Agent: a, State: string(l.State), Reason: l.Reason, Confidence: string(l.Confidence)})
 	}
 	return out
+}
+
+func jsonUsage(u usage.Usage) Usage {
+	return Usage{Sessions: u.Sessions, Calls: u.Calls, Here: u.Here, FirstUsed: utc(u.FirstUsed), LastUsed: utc(u.LastUsed),
+		Tools: u.Tools, Ambiguous: u.Ambiguous, Inferred: u.Inferred}
 }
 
 // Write encodes d as indented JSON without HTML escaping.

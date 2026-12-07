@@ -79,3 +79,85 @@ func WriteLines(t testing.TB, path string, lines ...string) {
 		t.Fatal(err)
 	}
 }
+
+// ---------------------------------------------------------------- Codex
+//
+// Writers for synthetic Codex rollout files: one JSON record per line,
+// {"timestamp", "type", "payload"}.
+
+// CodexHome is where the fixture's Codex keeps its data.
+func (f *Fixture) CodexHome() string { return f.H(".codex") }
+
+// CodexSessionPath is the rollout file of a session started on the given
+// day (YYYY-MM-DD) under sessions/YYYY/MM/DD.
+func (f *Fixture) CodexSessionPath(day, name string) string {
+	return filepath.Join(f.CodexHome(), "sessions", strings.ReplaceAll(day, "-", "/"), "rollout-"+name+".jsonl")
+}
+
+func codexRecord(ts, typ string, payload map[string]any) string {
+	return `{"timestamp":` + line(ts) + `,"type":` + line(typ) + `,"payload":` + line(payload) + `}`
+}
+
+// CodexSessionMeta is a session_meta record. parent may be "".
+func CodexSessionMeta(ts, id, cwd, parent string) string {
+	p := map[string]any{"id": id, "session_id": id, "cwd": cwd, "cli_version": "0.171.0", "source": "cli"}
+	if parent != "" {
+		p["parent_thread_id"] = parent
+	}
+	return codexRecord(ts, "session_meta", p)
+}
+
+// CodexTurnContext is a turn_context record.
+func CodexTurnContext(ts, turn, cwd string) string {
+	return codexRecord(ts, "turn_context", map[string]any{"turn_id": turn, "cwd": cwd})
+}
+
+func codexItem(ts, turn string, item map[string]any) string {
+	return codexRecord(ts, "event_msg", map[string]any{"type": "item_completed", "turn_id": turn, "item": item})
+}
+
+// CodexMcpCall is an item_completed McpToolCall.
+func CodexMcpCall(ts, turn, id, server, tool, result string) string {
+	return codexItem(ts, turn, map[string]any{"type": "McpToolCall", "id": id, "server": server, "tool": tool,
+		"arguments": map[string]any{}, "status": "completed",
+		"result": map[string]any{"content": []any{map[string]any{"type": "text", "text": result}}}})
+}
+
+// CodexMcpEnd is the older mcp_tool_call_end event.
+func CodexMcpEnd(ts, callID, server, tool string) string {
+	return codexRecord(ts, "event_msg", map[string]any{"type": "mcp_tool_call_end", "call_id": callID,
+		"invocation": map[string]any{"server": server, "tool": tool}})
+}
+
+// CodexParsedRead is a parsed_cmd entry for a file read.
+func CodexParsedRead(path string) map[string]any {
+	return map[string]any{"type": "read", "name": filepath.Base(path), "path": path, "cmd": "cat " + path}
+}
+
+// CodexCommand is an item_completed CommandExecution. command is a string or a
+// list of strings; output goes into aggregated_output.
+func CodexCommand(ts, turn, id string, command any, parsed []map[string]any, output string) string {
+	if parsed == nil {
+		parsed = []map[string]any{{"type": "unknown", "cmd": "x"}}
+	}
+	return codexItem(ts, turn, map[string]any{"type": "CommandExecution", "id": id, "command": command,
+		"parsed_cmd": parsed, "aggregated_output": output, "status": "completed", "exit_code": 0})
+}
+
+// CodexCustomToolCall is a response_item custom_tool_call (the exec tool,
+// whose input is JavaScript).
+func CodexCustomToolCall(ts, turn, callID, input string) string {
+	return codexRecord(ts, "response_item", map[string]any{"type": "custom_tool_call", "call_id": callID, "name": "exec",
+		"input": input, "internal_chat_message_metadata_passthrough": map[string]any{"turn_id": turn}})
+}
+
+// CodexFunctionCall is a response_item function_call (older versions).
+func CodexFunctionCall(ts, callID, arguments string) string {
+	return codexRecord(ts, "response_item", map[string]any{"type": "function_call", "call_id": callID, "name": "shell", "arguments": arguments})
+}
+
+// CodexUserMessage is an item_completed UserMessage.
+func CodexUserMessage(ts, turn, id, text string) string {
+	return codexItem(ts, turn, map[string]any{"type": "UserMessage", "id": id,
+		"content": []any{map[string]any{"type": "text", "text": text, "text_elements": []any{}}}})
+}

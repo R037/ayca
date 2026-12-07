@@ -98,6 +98,7 @@ type target struct {
 	connector bool // the claude.ai connectors runtime item
 	bundled   bool // the Claude Code bundled skills runtime item
 	builtin   bool // the Claude Code built-in MCP servers runtime item
+	inferred  bool // Codex skill: found through SKILL.md reads
 	acc       acc
 }
 
@@ -150,6 +151,8 @@ func collectTargets(items []discovery.Item, agent string) []*target {
 				names = append(names, n)
 			}
 			out = append(out, &target{id: it.ID, kind: KindSkill, names: uniq(names), provider: providerFor(it, agent), scope: it.Scope})
+		case it.Category == discovery.CategoryAgent && agent == discovery.AgentCodex:
+			// Codex has no subagent files: nothing to credit.
 		case it.Category == discovery.CategoryAgent || it.Category == discovery.CategoryCommand:
 			walk(it, it, nil)
 		case it.Category == discovery.CategoryMCP && it.Virtual:
@@ -304,6 +307,7 @@ type acc struct {
 
 type group struct {
 	kind, name string
+	builtin    bool // Codex: calls of its own "codex" resource server
 	all, here  side
 }
 
@@ -318,6 +322,7 @@ func (t *target) usage() Usage {
 	u := Usage{
 		Sessions: len(main.sessions), Calls: main.calls, Here: len(t.acc.here.sessions),
 		FirstUsed: main.first, LastUsed: main.last, Ambiguous: t.acc.ambiguous,
+		Inferred: t.inferred,
 	}
 	if len(main.tools) > 0 {
 		u.Tools = main.tools
@@ -432,15 +437,7 @@ func scanClaude(res discovery.Result, opts Options, rep *Report) {
 		return ""
 	}
 
-	credit := func(ts []*target, g *group, toolAs string) {
-		for _, t := range ts {
-			t.acc.all.merge(&g.all, toolAs)
-			t.acc.here.merge(&g.here, toolAs)
-			if len(ts) > 1 {
-				t.acc.ambiguous = true
-			}
-		}
-	}
+	credit := creditTargets
 	unmatched := func(g *group) {
 		rep.Unmatched = append(rep.Unmatched, Unmatched{
 			Agent: discovery.AgentClaude, Kind: g.kind, Name: g.name,
@@ -493,15 +490,37 @@ func scanClaude(res discovery.Result, opts Options, rep *Report) {
 		}
 	}
 
+	rep.finish(discovery.AgentClaude, targets)
+	rep.History = append(rep.History, h)
+}
+
+// finish stores the usage of an agent's targets and orders the unmatched list.
+func (rep *Report) finish(agent string, targets []*target) {
+	m := rep.ByAgent[agent]
+	if m == nil {
+		m = map[string]Usage{}
+		rep.ByAgent[agent] = m
+	}
 	for _, t := range targets {
-		rep.ByItem[t.id] = t.usage()
+		m[t.id] = t.usage()
 	}
 	sort.SliceStable(rep.Unmatched, func(i, j int) bool {
 		a, b := rep.Unmatched[i], rep.Unmatched[j]
 		if a.Sessions != b.Sessions {
 			return a.Sessions > b.Sessions
 		}
-		return a.Kind+a.Name < b.Kind+b.Name
+		return a.Agent+a.Kind+a.Name < b.Agent+b.Kind+b.Name
 	})
-	rep.History = append(rep.History, h)
+}
+
+// creditTargets adds a group's uses to the targets. toolAs, when set, records
+// the calls as one "tool" of that name (claude.ai connectors).
+func creditTargets(ts []*target, g *group, toolAs string) {
+	for _, t := range ts {
+		t.acc.all.merge(&g.all, toolAs)
+		t.acc.here.merge(&g.here, toolAs)
+		if len(ts) > 1 {
+			t.acc.ambiguous = true
+		}
+	}
 }

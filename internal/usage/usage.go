@@ -26,9 +26,6 @@ const (
 // CursorReason is why Cursor usage is unavailable.
 const CursorReason = "Cursor keeps its history in an app database AYCA doesn't read."
 
-// CodexReason is why Codex usage is unavailable for now.
-const CodexReason = "not scanned yet"
-
 // Options controls a scan.
 type Options struct {
 	Since  time.Time // zero = all history on disk
@@ -84,9 +81,22 @@ type Report struct {
 	// ByItem maps a discovery item ID to its usage. Every eligible item
 	// (skill, subagent, command, MCP server, claude.ai connectors) of a
 	// scanned agent has an entry, zero-valued when nothing was found.
-	ByItem    map[string]Usage
+	// It is the combined usage over all scanned agents: sessions and calls
+	// are summed (sessions are distinct per agent), first and last are the
+	// min and max, tools are merged, Ambiguous is OR'd and Inferred is set
+	// when any part is inferred.
+	ByItem map[string]Usage
+	// ByAgent maps an agent to its own usage per item ID. An item read by
+	// several agents has an entry under each.
+	ByAgent   map[string]map[string]Usage
 	Unmatched []Unmatched
 	Warnings  []discovery.Warning
+}
+
+// For returns the usage of one item for one agent.
+func (r Report) For(agent, id string) (Usage, bool) {
+	u, ok := r.ByAgent[agent][id]
+	return u, ok
 }
 
 // HistoryFor returns the history of one agent.
@@ -106,7 +116,7 @@ func Scan(res discovery.Result, opts Options) Report {
 	if len(agents) == 0 {
 		agents = discovery.AllAgents
 	}
-	rep := Report{Since: opts.Since, ByItem: map[string]Usage{}}
+	rep := Report{Since: opts.Since, ByItem: map[string]Usage{}, ByAgent: map[string]map[string]Usage{}}
 	for _, a := range discovery.AllAgents {
 		if !slices.Contains(agents, a) {
 			continue
@@ -115,12 +125,48 @@ func Scan(res discovery.Result, opts Options) Report {
 		case discovery.AgentClaude:
 			scanClaude(res, opts, &rep)
 		case discovery.AgentCodex:
-			rep.History = append(rep.History, History{Agent: a, Reason: CodexReason})
+			scanCodex(res, opts, &rep)
 		case discovery.AgentCursor:
 			rep.History = append(rep.History, History{Agent: a, Reason: CursorReason})
 		}
 	}
+	for _, a := range discovery.AllAgents {
+		for id, u := range rep.ByAgent[a] {
+			rep.ByItem[id] = combine(rep.ByItem[id], u, rep.hasItem(id))
+		}
+	}
 	return rep
+}
+
+func (r Report) hasItem(id string) bool { _, ok := r.ByItem[id]; return ok }
+
+// combine adds the usage of one more agent to an item's combined usage.
+func combine(a, b Usage, have bool) Usage {
+	if !have {
+		return b
+	}
+	a.Sessions += b.Sessions
+	a.Calls += b.Calls
+	a.Here += b.Here
+	if !b.FirstUsed.IsZero() && (a.FirstUsed.IsZero() || b.FirstUsed.Before(a.FirstUsed)) {
+		a.FirstUsed = b.FirstUsed
+	}
+	if b.LastUsed.After(a.LastUsed) {
+		a.LastUsed = b.LastUsed
+	}
+	if len(b.Tools) > 0 {
+		tools := map[string]int{}
+		for k, v := range a.Tools {
+			tools[k] += v
+		}
+		for k, v := range b.Tools {
+			tools[k] += v
+		}
+		a.Tools = tools
+	}
+	a.Ambiguous = a.Ambiguous || b.Ambiguous
+	a.Inferred = a.Inferred || b.Inferred
+	return a
 }
 
 // ParseSince parses a --since value: a duration counted back from now (30d,

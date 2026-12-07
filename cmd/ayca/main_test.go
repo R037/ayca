@@ -65,13 +65,110 @@ func usageSetup(t *testing.T) *testfixture.Fixture {
 		testfixture.UserText("2026-12-01T10:00:03.000Z", "s1", p, "u4", "plain prompt "+s),
 		testfixture.Assistant("2026-12-01T10:00:04.000Z", "s1", p, "u5", testfixture.ToolUse("a5", "Skill", map[string]any{"skill": "gone-" + "skill"})),
 	)
-	// A Codex session with a sentinel in a command (not read yet, but must never leak).
-	testfixture.WriteLines(t, f.H(".codex/sessions/2026/12/01/rollout-1.jsonl"),
-		`{"timestamp":"2026-12-01T10:00:00.000Z","type":"event_msg","payload":{"type":"item_completed","item":{"type":"CommandExecution","command":"cat skills/pdf/SKILL.md `+sentinel+`"}}}`)
+	// A Codex session with a sentinel in a command, a custom_tool_call input,
+	// aggregated_output, an MCP result and user text.
+	pdf := f.H(".agents/skills/pdf/SKILL.md")
+	testfixture.WriteLines(t, f.CodexSessionPath("2026-12-01", "a"),
+		testfixture.CodexSessionMeta("2026-12-01T10:00:00.000Z", "cs1", p, ""),
+		testfixture.CodexTurnContext("2026-12-01T10:00:00.000Z", "t1", p),
+		testfixture.CodexCommand("2026-12-01T10:00:01.000Z", "t1", "e1", "cat "+pdf+" "+s, []map[string]any{testfixture.CodexParsedRead(pdf)}, "output "+s),
+		testfixture.CodexCustomToolCall("2026-12-01T10:00:02.000Z", "t1", "c1", `text(await tools.exec_command({cmd:"cat `+pdf+` `+s+`"}));`),
+		testfixture.CodexCommand("2026-12-01T10:00:03.000Z", "t1", "e2", "cat /x/gone-codex-skill/SKILL.md "+s, nil, "output "+s),
+		testfixture.CodexMcpCall("2026-12-01T10:00:04.000Z", "t1", "m1", "github", "list_issues", "result "+s),
+		testfixture.CodexMcpCall("2026-12-01T10:00:05.000Z", "t1", "m2", "gone-server", "tool", "result "+s),
+		testfixture.CodexUserMessage("2026-12-01T10:00:06.000Z", "t2", "um1", "/prompts:review "+s),
+		testfixture.CodexUserMessage("2026-12-01T10:00:07.000Z", "t3", "um2", "plain text "+s),
+	)
 	return f
 }
 
 const sentinel = "SENTINEL-7f3a9c"
+
+func TestCodexUsageJSON(t *testing.T) {
+	f := usageSetup(t)
+	var out, errb bytes.Buffer
+	if code := run([]string{"--json", "--path", f.Project}, &out, &errb); code != 0 {
+		t.Fatalf("code=%d err=%s", code, errb.String())
+	}
+	type use struct {
+		Sessions int  `json:"sessions"`
+		Calls    int  `json:"calls"`
+		Inferred bool `json:"inferred"`
+	}
+	var doc struct {
+		Items []struct {
+			Name         string         `json:"name"`
+			Category     string         `json:"category"`
+			Path         string         `json:"path"`
+			Usage        *use           `json:"usage"`
+			UsageByAgent map[string]use `json:"usage_by_agent"`
+		} `json:"items"`
+		History []struct {
+			Agent     string `json:"agent"`
+			Available bool   `json:"available"`
+			Sessions  int    `json:"sessions"`
+		} `json:"usage_history"`
+		Unmatched []struct{ Agent, Kind, Name string } `json:"usage_unmatched"`
+	}
+	if err := json.Unmarshal(out.Bytes(), &doc); err != nil {
+		t.Fatal(err)
+	}
+	var pdf, gh int
+	for _, it := range doc.Items {
+		switch {
+		case it.Category == "skill" && it.Name == "pdf" && it.Usage != nil:
+			pdf++
+			c, cx := it.UsageByAgent["claude"], it.UsageByAgent["codex"]
+			if cx.Sessions != 1 || cx.Calls != 1 || !cx.Inferred || c.Sessions != 1 || c.Inferred {
+				t.Errorf("pdf by agent: %+v", it.UsageByAgent)
+			}
+			if it.Usage == nil || it.Usage.Sessions != 2 || it.Usage.Calls != 2 || !it.Usage.Inferred {
+				t.Errorf("pdf combined: %+v", it.Usage)
+			}
+		case it.Name == "github":
+			gh++
+			if cx := it.UsageByAgent["codex"]; cx.Calls != 1 || it.UsageByAgent["claude"].Sessions != 0 && len(it.UsageByAgent) != 2 {
+				t.Errorf("github: %+v", it.UsageByAgent)
+			}
+		}
+	}
+	if pdf != 1 || gh != 1 {
+		t.Fatalf("items found: pdf=%d github=%d", pdf, gh)
+	}
+	var cxh bool
+	for _, h := range doc.History {
+		if h.Agent == "codex" && h.Available && h.Sessions == 1 {
+			cxh = true
+		}
+	}
+	if !cxh {
+		t.Errorf("codex history: %+v", doc.History)
+	}
+	got := map[string]bool{}
+	for _, u := range doc.Unmatched {
+		got[u.Agent+":"+u.Kind+":"+u.Name] = true
+	}
+	if !got["codex:mcp:gone-server"] || got["codex:skill:gone-codex-skill"] {
+		t.Errorf("unmatched: %v", got)
+	}
+}
+
+func TestListCodexUsage(t *testing.T) {
+	f := usageSetup(t)
+	var out, errb bytes.Buffer
+	if code := run([]string{"--list", "--agent", "codex", "--path", f.Project}, &out, &errb); code != 0 {
+		t.Fatal(errb.String())
+	}
+	s := out.String()
+	for _, want := range []string{"1 session · ", "never (since 2026-12-01)", "listed but never used: "} {
+		if !strings.Contains(s, want) {
+			t.Errorf("missing %q in:\n%s", want, s)
+		}
+	}
+	if strings.Contains(s, sentinel) {
+		t.Error("leak")
+	}
+}
 
 func TestUsagePrivacy(t *testing.T) {
 	f := usageSetup(t)
@@ -149,7 +246,7 @@ func TestJSONUsage(t *testing.T) {
 	if u := byName["command:ship.md"]; u == nil || u.Sessions != 1 {
 		t.Errorf("ship.md: %+v", u)
 	}
-	if u := byName["skill:pdf"]; u == nil || u.Sessions != 1 || u.Here != 1 {
+	if u := byName["skill:pdf"]; u == nil || u.Sessions != 2 || u.Here != 2 { // Claude Code and Codex
 		t.Errorf("pdf: %+v", u)
 	}
 	if u := byName["skill:frontend-design"]; u == nil || u.Sessions != 0 {
@@ -174,10 +271,10 @@ func TestJSONUsage(t *testing.T) {
 			t.Errorf("cursor reason: %+v", h)
 		}
 	}
-	if !agents["claude"] || agents["codex"] || agents["cursor"] || len(agents) != 3 {
+	if !agents["claude"] || !agents["codex"] || agents["cursor"] || len(agents) != 3 {
 		t.Errorf("usage_history: %+v", d.History)
 	}
-	if len(d.Unmatched) != 1 || d.Unmatched[0].Name != "gone-skill" || d.Unmatched[0].Kind != "skill" {
+	if len(d.Unmatched) != 2 || d.Unmatched[0].Name != "gone-skill" || d.Unmatched[1].Name != "gone-server" {
 		t.Errorf("unmatched: %+v", d.Unmatched)
 	}
 }

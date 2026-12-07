@@ -11,7 +11,7 @@ import (
 // for example an instruction file, or when the agent's history is unavailable).
 // It is shared by --list and the TUI.
 func Text(r *Report, agent, id string, now time.Time) string {
-	u, ok := r.ByItem[id]
+	u, ok := r.For(agent, id)
 	h, _ := r.HistoryFor(agent)
 	if !ok || !h.Available {
 		return ""
@@ -38,7 +38,7 @@ func UnusedLine(r *Report, a budget.Agent) string {
 	}
 	items, tokens := 0, 0
 	for _, e := range a.Entries {
-		if u, ok := r.ByItem[e.ItemID]; ok && u.Sessions == 0 {
+		if u, ok := r.For(a.Agent, e.ItemID); ok && u.Sessions == 0 {
 			items++
 			tokens += e.Tokens
 		}

@@ -394,12 +394,14 @@ the full explanation.
   MCP server and the Claude Code runtime items for connectors, bundled skills
   and built-in MCP servers, a dim `12×` is the number of sessions that used
   it, and `unused` (in the warning colour) means none of the sessions in the
-  history did. They come from Claude Code's session transcripts, are left out
+  history did. They come from the Claude Code and Codex session files, are left out
   while the scan runs (the header says `usage: scanning…`) and for agents whose
-  history isn't read (`usage: n/a (not read yet)` for Codex, `not readable` for
-  Cursor), and `--no-usage` turns them off, with the scan itself. In the
-  Inventory and Filesystem views, which aren't per agent, the badges show the
-  Claude Code usage. See [Usage history](#usage-history).
+  history isn't read (`usage: n/a (not readable)` for Cursor), and `--no-usage`
+  turns them off, with the scan itself. The per-agent views show the selected
+  agent's usage; the Inventory and Filesystem views, which aren't per agent,
+  show the combined usage of every agent that reads the item. A Codex skill's
+  preview notes that its usage is inferred from `SKILL.md` reads. See
+  [Usage history](#usage-history).
 - The preview header shows a breadcrumb, the absolute path, size and a rough
   token estimate (bytes ÷ 4), and for items with usage a `Usage` line (sessions,
   calls, last use, sessions in this project and how far the history goes; MCP
@@ -412,8 +414,8 @@ the full explanation.
 its absolute path, scope, the agents that read it, size, estimated tokens and
 whether it loads at session start, followed by the startup budget per agent.
 The format is versioned (`schema_version`, still `1`). Two optional fields
-were added without breaking it (`usage`, `usage_history` and `usage_unmatched`
-are described under [Usage history](#usage-history)):
+were added without breaking it (`usage`, `usage_by_agent`, `usage_history` and
+`usage_unmatched` are described under [Usage history](#usage-history)):
 
 - `found`: how each agent finds the item. Each entry has `agent`, `path`,
   `mechanism` (for example `user-skills` or `nested-instructions`), and
@@ -655,17 +657,60 @@ header, a phrase in the explanation, and a usage column in the budget panel
 never waits for it; `r` scans again. Changing the working directory with `d`
 doesn't scan again: item IDs are paths, so the same result applies.
 
-**What is read.** The session transcripts Claude Code keeps on disk:
-`projects/*/*.jsonl` and `projects/*/<session>/subagents/*.jsonl` inside
-`$CLAUDE_CONFIG_DIR` (default `~/.claude`). Codex and Cursor aren't read yet.
-Their usage shows as unavailable.
+**What is read.** The session files the agents keep on disk:
+
+- Claude Code: `projects/*/*.jsonl` and `projects/*/<session>/subagents/*.jsonl`
+  inside `$CLAUDE_CONFIG_DIR` (default `~/.claude`).
+- Codex: `sessions/YYYY/MM/DD/rollout-*.jsonl` and `archived_sessions/*.jsonl`
+  inside `$CODEX_HOME` (default `~/.codex`).
+
+Cursor isn't read: its history is in an app database. Its usage shows as
+unavailable.
 
 **What is taken from them.** Names, ids, times, session ids and working
-directories, and nothing else: the `Skill` tool's skill name, the `Agent` or
-`Task` tool's `subagent_type`, the name of an `mcp__server__tool` call, and the
-name in a typed `/command`. Message text, other tool inputs, command arguments
-and tool results are never kept and never printed. Nothing is written to disk,
-and there's no cache.
+directories, and nothing else.
+
+- Claude Code: the `Skill` tool's skill name, the `Agent` or `Task` tool's
+  `subagent_type`, the name of an `mcp__server__tool` call, and the name in a
+  typed `/command`.
+- Codex: the server and tool of an MCP call, the `/prompts:<name>` a message
+  starts with, and, for skills, only which discovered skill's `SKILL.md` was
+  read. Command lines, tool inputs and message text are checked while they are
+  read for the known `SKILL.md` paths and the `/prompts:` prefix and then
+  dropped; command output and tool results aren't decoded at all.
+
+Message text, other tool inputs, command arguments and tool results are never
+kept and never printed. Nothing is written to disk, and there's no cache.
+
+**Codex skills are inferred.** Codex has no skill tool: the model reads the
+skill's `SKILL.md` itself. AYCA counts a use when a command, a `parsed_cmd`
+read or an `exec` / `function_call` input refers to the `SKILL.md` of a
+discovered Codex skill (its path, its symlink target or alias, in absolute and
+`~/` form; failing that, `/<folder>/SKILL.md` when exactly one Codex skill has
+that folder name). At most one use per skill is counted per turn, because the
+same read usually shows up more than once. These items carry `inferred: true`,
+which is weaker evidence than a Claude Code `Skill` call: a skill the model
+applied from its description alone, without reading the file, isn't counted,
+so "never used" is likelier to be wrong for Codex skills. A `/prompts:<name>`
+message counts as a use of that custom prompt. Subagent and reviewer threads
+(`parent_thread_id`) count toward their parent session. Codex's own `codex`
+server (`list_mcp_resources`, ...) isn't an item: it is listed under `builtin`
+in `usage_history`.
+
+**Per agent.** An item can be read by several agents (a skill folder linked
+into both `~/.claude/skills` and `~/.agents/skills`). `usage` is the combined
+usage: sessions and calls are summed (sessions are distinct per agent), first
+and last use are the earliest and latest, `tools` are merged, and `ambiguous`
+and `inferred` are set when any part is. `usage_by_agent` is added next to it on
+each item that has usage from a scanned agent, as `{"claude": {...},
+"codex": {...}}` with the same fields. `--list` and the per-agent views of the
+TUI use the agent's own numbers.
+
+The `--json` usage fields are `usage` and `usage_by_agent` per item
+(`sessions`, `calls`, `here`, `first_used`, `last_used`, `tools`, `ambiguous`,
+`inferred`), and at the top `usage_history` (`agent`, `available`, `reason`,
+`files`, `sessions`, `from`, `to`, `builtin`) and `usage_unmatched` (`agent`,
+`kind`, `name`, `sessions`, `last_used`).
 
 **How it is counted.** Per item: the sessions it was used in, the calls, and
 the first and last use. A tool call that appears on several lines counts once,
@@ -762,9 +807,10 @@ behaviour; they don't come from inspecting a running agent. Other known limits:
   their globs match the files you will touch.
 - Cursor's User Rules, Memories and built-in prompt live inside the app and
   can't be read. Cursor's usage history isn't read either.
-- Usage comes from Claude Code's transcripts and covers only what is still on
-  disk (see [Usage history](#usage-history)). Codex usage isn't read yet. A
-  shared skill that Codex also reads shows only its Claude Code usage.
+- Usage comes from the Claude Code and Codex session files and covers only
+  what is still on disk (see [Usage history](#usage-history)). Codex skill use
+  is inferred from `SKILL.md` reads, so a skill applied from its description
+  alone isn't seen.
 - Duplicate detection is by physical file (symlinks and shared folders). Two
   files with similar or identical text at different paths aren't flagged yet.
 - Links are found in Markdown links, path-like text and `@imports`. A link

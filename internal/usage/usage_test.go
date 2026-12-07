@@ -167,11 +167,12 @@ func TestSignals(t *testing.T) {
 	if len(got) != 3 {
 		t.Errorf("unmatched should hold only those three (built-in /clear and Explore are not unmatched): %v", got)
 	}
-	for _, a := range []string{"codex", "cursor"} {
-		h, ok := rep.HistoryFor(a)
-		if !ok || h.Available || h.Reason == "" {
-			t.Errorf("%s: %+v", a, h)
-		}
+	if h, ok := rep.HistoryFor("cursor"); !ok || h.Available || h.Reason == "" {
+		t.Errorf("cursor: %+v", h)
+	}
+	// Codex is read: no sessions folder means available with no sessions.
+	if h, ok := rep.HistoryFor("codex"); !ok || !h.Available || h.Sessions != 0 {
+		t.Errorf("codex: %+v", h)
 	}
 }
 
