@@ -437,8 +437,9 @@ The repo includes a skill that uses it to audit your setup and suggest cuts:
 ### Install the skill
 
 You need `ayca` v0.2.0 or later on your `PATH` (`ayca --version`), because
-the skill runs `ayca --json`. Then put the skill folder where your agent looks
-for skills:
+the skill runs `ayca --json`. With v0.3.0 or later it also uses the
+[usage history](#usage-history) instead of asking which skills you use. Then
+put the skill folder where your agent looks for skills:
 
 | Agent | User-wide (all projects) | One project only |
 | --- | --- | --- |
@@ -482,10 +483,13 @@ The agent then:
 2. Reads the largest items that load at startup.
 3. Looks for broken imports, unused skills and MCP servers, instructions
    duplicated across scopes, bloated files, long skill descriptions and stale
-   memory. It asks you which skills and servers you actually use, because
-   ayca can't see usage.
-4. Proposes cuts in a table: what to remove, trim, merge, move or fix, the
-   tokens each saves, and the risk.
+   memory. For skills, subagents, commands and MCP servers it uses ayca's
+   usage history: an item that loads at startup and wasn't used in any
+   session of the history is a strong candidate. When the history is short
+   or unavailable (Cursor, `--no-usage`, an older ayca), it asks you which
+   ones you use instead.
+4. Proposes cuts in a table: what to remove, trim, merge, move or fix, how
+   much each was used, the tokens each saves, and the risk.
 5. Makes only the changes you approve, preferring reversible ones (archiving
    instead of deleting), then runs ayca again to show the before and after.
 

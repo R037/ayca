@@ -1,6 +1,6 @@
 # Spec: usage from local transcripts
 
-Status: phases 1-3 implemented · Target: v0.3.0
+Status: implemented (phases 1-4) · Target: v0.3.0
 
 ## Why
 
@@ -371,7 +371,7 @@ Use synthetic fixtures in `internal/testfixture` and never real transcripts.
 2. TUI: asynchronous scan, badges, the preview line, the budget panel and the
    header.
 3. The Codex parser (done), with usage per agent (`by_agent`, `usage_by_agent`).
-4. Updates to the prune-context skill and the README.
+4. Updates to the prune-context skill and the README (done).
 
 Each phase can be released on its own.
 
