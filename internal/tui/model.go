@@ -17,9 +17,11 @@ import (
 
 	"github.com/R037/ayca/internal/budget"
 	"github.com/R037/ayca/internal/discovery"
+	"github.com/R037/ayca/internal/effective"
 	"github.com/R037/ayca/internal/explain"
 	"github.com/R037/ayca/internal/preview"
 	"github.com/R037/ayca/internal/tree"
+	"github.com/R037/ayca/internal/usage"
 )
 
 type focus int
@@ -79,6 +81,15 @@ type Model struct {
 	raw      bool
 	panel    panel
 	scanning bool
+
+	// usage history (see usage.go). usageRep is nil until a scan finishes;
+	// usageGen numbers the scans so that a superseded result is dropped.
+	usageOn    bool
+	usageOpts  usage.Options
+	usageRep   *usage.Report
+	usageGen   int
+	usageBusy  bool
+	loadStates map[string]effective.State // cache of loading states (see notLoaded)
 
 	vp        viewport.Model
 	renderer  *preview.Renderer
@@ -160,6 +171,7 @@ func (m *Model) dataChanged() {
 		keepID = n.ID
 	}
 	m.budget = budget.Estimate(m.base, m.agents, m.windows)
+	clear(m.loadStates)
 	m.contents = map[string]preview.Content{}
 	m.rendered = map[string]string{}
 	m.explCache = map[string]explain.Explanation{}
@@ -193,13 +205,17 @@ func (m Model) selected() *tree.Node {
 // the project-root scan (for Excluded and the directory picker) runs in the
 // background.
 func (m Model) Init() tea.Cmd {
-	if m.fullReady {
-		return nil
+	var cmds []tea.Cmd
+	if !m.fullReady {
+		env, agents := m.env, m.agents
+		cmds = append(cmds, func() tea.Msg {
+			return fullDoneMsg(discovery.Discover(env.WithCwd(env.ProjectRoot), agents))
+		})
 	}
-	env, agents := m.env, m.agents
-	return func() tea.Msg {
-		return fullDoneMsg(discovery.Discover(env.WithCwd(env.ProjectRoot), agents))
+	if m.usageOn {
+		cmds = append(cmds, usageCmd(m.base, m.usageOpts, m.usageGen))
 	}
+	return tea.Batch(cmds...)
 }
 
 func (m Model) rescan() tea.Cmd {
@@ -230,8 +246,22 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case scanDoneMsg:
 		m.scanning = false
 		m.base, m.full, m.at, m.fullReady = msg.base, msg.full, msg.at, true
+		m.usageRep = nil // item IDs can change: count again against the new inventory
 		m.dataChanged()
 		m.layout()
+		if m.usageOn {
+			m.usageGen++
+			m.usageBusy = true
+			return m, usageCmd(m.base, m.usageOpts, m.usageGen)
+		}
+		return m, nil
+
+	case usageDoneMsg:
+		if !m.usageOn || msg.gen != m.usageGen {
+			return m, nil // superseded by a later scan
+		}
+		m.usageRep, m.usageBusy = &msg.rep, false
+		m.usageChanged()
 		return m, nil
 
 	case fullDoneMsg:
@@ -281,6 +311,12 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case "r":
 			if !m.scanning {
 				m.scanning = true
+				if m.usageOn {
+					// Drop a scan still in flight: the inventory is about to change.
+					m.usageGen++
+					m.usageRep, m.usageBusy = nil, true
+					m.usageChanged()
+				}
 				return m, m.rescan()
 			}
 			return m, nil
@@ -678,11 +714,12 @@ func (m *Model) docMeta(c preview.Content, w int) []string {
 		lines = append(lines, pathField("Also at", a))
 	}
 	if it.InvokeName != "" {
-		lines = append(lines, field("Listed as", it.InvokeName))
+		lines = append(lines, field("Listed", "as "+it.InvokeName))
 	}
 	if it.Info == "" && !it.Missing {
 		lines = append(lines, field("File", m.fileDetails(c)))
 	}
+	lines = append(lines, m.usageMeta(it)...)
 	if !m.stripVisible() {
 		src := fmt.Sprintf("%s · %s", tree.CategoryLabel(it.Category), scopeStyle(it.Scope).Render(string(it.Scope)))
 		if len(it.Agents) > 0 {
@@ -779,6 +816,9 @@ func (m Model) headerView() string {
 	}
 	if n := len(m.base.Warnings); n > 0 {
 		parts = append(parts, headerPart{warnStyle.Render(fmt.Sprintf("⚠ %d warning%s (w)", n, plural(n))), 2})
+	}
+	if s := m.usageHeader(); s != "" {
+		parts = append(parts, headerPart{s, 3})
 	}
 	if m.scanning {
 		parts = append(parts, headerPart{mutedStyle.Render("rescanning…"), 0})
@@ -935,7 +975,11 @@ func (m Model) rowView(r tree.Row, selected bool, width int, top bool) string {
 		if badge != "" {
 			badge = " " + badge
 		}
-		plain = indent + r.Prefix + icon + label + agentsTag + alias + badge
+		ub, uwarn := m.usageBadge(it)
+		if ub != "" {
+			ub = " " + ub
+		}
+		plain = indent + r.Prefix + icon + label + ub + agentsTag + alias + badge
 		lbl := label
 		if r.Match {
 			lbl = matchStyle.Render(label)
@@ -947,7 +991,11 @@ func (m Model) rowView(r tree.Row, selected bool, width int, top bool) string {
 		if warnBadge(badge) {
 			bs = warnStyle
 		}
-		styled = indent + mutedStyle.Render(r.Prefix) + scopeStyle(it.Scope).Render(icon) + lbl +
+		us := mutedStyle
+		if uwarn {
+			us = warnStyle
+		}
+		styled = indent + mutedStyle.Render(r.Prefix) + scopeStyle(it.Scope).Render(icon) + lbl + us.Render(ub) +
 			mutedStyle.Render(agentsTag+alias) + bs.Render(badge)
 	}
 	if selected {
@@ -1084,11 +1132,21 @@ func (m Model) budgetMarkdown() string {
 				fmt.Fprintf(&b, "| %s | %d | %s | %s%% |\n", tree.CategoryLabel(st.Category), st.Count, budget.Human(st.Tokens),
 					pct(float64(st.Tokens)*100/float64(max(a.Window, 1))))
 			}
-			b.WriteString("\n| Tokens | Item | Counted as |\n| ---: | --- | --- |\n")
+			withUsage := m.usageShownFor(a.Agent)
+			if withUsage {
+				b.WriteString("\n| Tokens | Item | Counted as | Used |\n| ---: | --- | --- | --- |\n")
+			} else {
+				b.WriteString("\n| Tokens | Item | Counted as |\n| ---: | --- | --- |\n")
+			}
 			for _, e := range a.Entries {
-				fmt.Fprintf(&b, "| %s | `%s` | %s |\n", budget.Human(e.Tokens), strings.ReplaceAll(e.Name, "|", "\\|"), e.How)
+				fmt.Fprintf(&b, "| %s | `%s` | %s |", budget.Human(e.Tokens), strings.ReplaceAll(e.Name, "|", "\\|"), e.How)
+				if withUsage {
+					fmt.Fprintf(&b, " %s |", usage.Text(m.usageRep, a.Agent, e.ItemID, nowFunc()))
+				}
+				b.WriteString("\n")
 			}
 		}
+		b.WriteString(m.budgetUsageNote(a))
 		for _, n := range a.Notes {
 			fmt.Fprintf(&b, "\n%s\n", n)
 		}

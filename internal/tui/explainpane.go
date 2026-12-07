@@ -109,10 +109,17 @@ func (m *Model) stripLines(width int) []string {
 	loads := ""
 	if len(e.Loads) > 0 {
 		l := e.Loads[0]
-		loads = fmt.Sprintf("%s: %s — %s", explain.AgentName(l.Agent), l.State.Label(), l.Reason)
-		if t := m.startupTokens(last.ID); t > 0 {
-			loads += fmt.Sprintf(" · ~%s tokens at startup", humanCount(t))
+		head := fmt.Sprintf("%s: %s — ", explain.AgentName(l.Agent), l.State.Label())
+		var tail string
+		if u := m.usageStrip(last); u != "" {
+			tail += " · " + u
 		}
+		if t := m.startupTokens(last.ID); t > 0 {
+			tail += fmt.Sprintf(" · ~%s tokens at startup", humanCount(t))
+		}
+		// The usage phrase must stay visible: shorten the reason instead.
+		room := max(width-9-ansi.StringWidth(head)-ansi.StringWidth(tail), 20)
+		loads = head + ansi.Truncate(l.Reason, room, "…") + tail
 	}
 
 	var rel []string
@@ -154,7 +161,11 @@ func (m *Model) explainMarkdown() string {
 		return "# Nothing selected\n\nSelect an item to see how it is discovered and loaded."
 	}
 	if e, ok := m.explanation(n); ok {
-		return e.Markdown() + "\n_Press `e` to return._\n"
+		var usageMd string
+		if n.Item != nil {
+			usageMd = m.usageMarkdown(n.Item)
+		}
+		return e.Markdown() + usageMd + "\n_Press `e` to return._\n"
 	}
 	return "# " + n.Label + "\n\nThis is a group. Select an item inside it to see how it is discovered and when it loads.\n\n" + n.Help + "\n\n_Press `e` to return._\n"
 }
@@ -189,6 +200,10 @@ AYCA is read-only and offline. It never runs or fetches anything it finds.
 - ` + "`tab`" + ` — switch between tree and preview
 - ` + "`?`" + ` — this help
 - ` + "`q`" + ` / ` + "`ctrl+c`" + ` — quit
+
+## Usage
+
+The badges after names (` + "`12×`" + ` sessions, or ` + "`unused`" + `) show how often a skill, subagent, command or MCP server was used, counted from your local Claude Code transcripts. ` + "`ayca --no-usage`" + ` turns them off and reads no transcripts.
 
 ## Tree
 

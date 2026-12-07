@@ -50,7 +50,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	list := fs.Bool("list", false, "print discovered context as plain text and exit (no TUI)")
 	jsonOut := fs.Bool("json", false, "print discovered context and the startup budget as JSON to stdout and exit (no TUI; for scripts and AI agents; cannot be combined with --list)")
 	view := fs.String("view", "", "view to start the TUI in: "+strings.Join(tui.ViewNames(), ", ")+" (default hierarchy)")
-	since := fs.String("since", "", "only count usage since this time, for --list and --json: a duration (30d, 12w, 48h) or a date (2026-10-01) (default: all history still on disk)")
+	since := fs.String("since", "", "only count usage since this time, for --list, --json and the TUI: a duration (30d, 12w, 48h) or a date (2026-10-01) (default: all history still on disk)")
 	noUsage := fs.Bool("no-usage", false, "don't read session transcripts: no usage history in --list and --json")
 	showVersion := fs.Bool("version", false, "print version and exit")
 	fs.Usage = func() {
@@ -115,7 +115,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 	}
 	res := discovery.Discover(env, agents)
 
-	// Transcripts are read only for --list and --json, and never with --no-usage.
+	// Transcripts are read for --list and --json here (the TUI scans in the
+	// background) and never with --no-usage.
 	var usageRep *usage.Report
 	if (*jsonOut || *list) && !*noUsage {
 		r := usage.Scan(res, usage.Options{Since: sinceTime, Agents: agents})
@@ -141,6 +142,9 @@ func run(args []string, stdout, stderr io.Writer) int {
 	// Detect the background before Bubble Tea takes over the terminal.
 	renderer := preview.NewRenderer(lipgloss.HasDarkBackground())
 	model, err := tui.New(res, agents, windows, renderer).WithView(startView)
+	if err == nil && !*noUsage {
+		model = model.WithUsage(usage.Options{Since: sinceTime, Agents: agents})
+	}
 	if err != nil {
 		fmt.Fprintln(stderr, "ayca:", err)
 		return 2
@@ -219,10 +223,10 @@ func printBudget(w io.Writer, rep budget.Report, ur *usage.Report, now time.Time
 				fmt.Fprintf(w, "    %7s  %-40s %s\n", budget.Human(e.Tokens), e.Name, e.How)
 				continue
 			}
-			fmt.Fprintf(w, "    %7s  %-40s %-20s %s\n", budget.Human(e.Tokens), e.Name, e.How, usageText(ur, a.Agent, e.ItemID, now))
+			fmt.Fprintf(w, "    %7s  %-40s %-20s %s\n", budget.Human(e.Tokens), e.Name, e.How, usage.Text(ur, a.Agent, e.ItemID, now))
 		}
 		if ur != nil {
-			if line := unusedLine(ur, a); line != "" {
+			if line := usage.UnusedLine(ur, a); line != "" {
 				fmt.Fprintf(w, "    %s\n", line)
 			}
 		}
@@ -233,63 +237,4 @@ func printBudget(w io.Writer, rep budget.Report, ur *usage.Report, now time.Time
 			fmt.Fprintf(w, "    not counted: %s\n", strings.Join(a.NotCounted, "; "))
 		}
 	}
-}
-
-// usageText is the usage column of a budget entry ("" when the entry has no
-// usage, for example an instruction file).
-func usageText(ur *usage.Report, agent, id string, now time.Time) string {
-	u, ok := ur.ByItem[id]
-	h, _ := ur.HistoryFor(agent)
-	if !ok || !h.Available {
-		return ""
-	}
-	switch {
-	case h.Sessions == 0:
-		return "no history"
-	case u.Sessions == 0:
-		return "never (since " + dateOf(h.From) + ")"
-	}
-	return fmt.Sprintf("%d session%s \u00b7 %s", u.Sessions, map[bool]string{true: "", false: "s"}[u.Sessions == 1], ago(now, u.LastUsed))
-}
-
-// unusedLine totals the entries that were never used (the "listed but never
-// used" line under an agent's budget).
-func unusedLine(ur *usage.Report, a budget.Agent) string {
-	h, ok := ur.HistoryFor(a.Agent)
-	if !ok || !h.Available {
-		return ""
-	}
-	if h.Sessions == 0 {
-		return "usage: no history"
-	}
-	items, tokens := 0, 0
-	for _, e := range a.Entries {
-		if u, ok := ur.ByItem[e.ItemID]; ok && u.Sessions == 0 {
-			items++
-			tokens += e.Tokens
-		}
-	}
-	return fmt.Sprintf("listed but never used: %d item%s, %s tokens (history since %s, %d sessions)",
-		items, map[bool]string{true: "", false: "s"}[items == 1], budget.Human(tokens), dateOf(h.From), h.Sessions)
-}
-
-func dateOf(t time.Time) string {
-	if t.IsZero() {
-		return "?"
-	}
-	return t.UTC().Format("2006-01-02")
-}
-
-// ago formats how long before now t was ("3d ago").
-func ago(now, t time.Time) string {
-	d := now.Sub(t)
-	switch {
-	case t.IsZero():
-		return "unknown time"
-	case d < time.Hour:
-		return "<1h ago"
-	case d < 48*time.Hour:
-		return fmt.Sprintf("%dh ago", int(d.Hours()))
-	}
-	return fmt.Sprintf("%dd ago", int(d.Hours()/24))
 }

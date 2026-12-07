@@ -326,9 +326,9 @@ Press `?` in AYCA for the same list.
 | `e` | Full explanation of the selected item (press again to close) |
 | `tab` | Switch between tree and preview |
 | `v` | Rendered or raw view |
-| `c` | Startup context budget per agent |
+| `c` | Startup context budget per agent, with each item's usage and the tokens of items never used |
 | `w` | Discovery warnings (unreadable or malformed files) |
-| `r` | Rescan |
+| `r` | Rescan (the transcripts are scanned again once discovery is done) |
 | `?` | Keyboard help |
 | `q` / `ctrl+c` | Quit |
 
@@ -390,8 +390,20 @@ the full explanation.
   real target.
 - In the Filesystem view, `→ ~/…` marks a symlink or alias location, and
   `⇆ N locations` marks the physical folder or file behind it.
+- **Usage badges.** After the name of a skill, subagent file, command file,
+  MCP server and the Claude Code runtime items for connectors, bundled skills
+  and built-in MCP servers, a dim `12×` is the number of sessions that used
+  it, and `unused` (in the warning colour) means none of the sessions in the
+  history did. They come from Claude Code's session transcripts, are left out
+  while the scan runs (the header says `usage: scanning…`) and for agents whose
+  history isn't read (`usage: n/a (not read yet)` for Codex, `not readable` for
+  Cursor), and `--no-usage` turns them off, with the scan itself. In the
+  Inventory and Filesystem views, which aren't per agent, the badges show the
+  Claude Code usage. See [Usage history](#usage-history).
 - The preview header shows a breadcrumb, the absolute path, size and a rough
-  token estimate (bytes ÷ 4). The explanation strip below the panes gives the
+  token estimate (bytes ÷ 4), and for items with usage a `Usage` line (sessions,
+  calls, last use, sessions in this project and how far the history goes; MCP
+  servers and connectors also list their most used tools). The explanation strip below the panes gives the
   kind, origin, loading state and related context.
 
 ## Let an agent prune your context
@@ -637,7 +649,11 @@ set yours with `--window`. For exact numbers, run `/context` in Claude Code.
 ## Usage history
 
 `--list` and `--json` show how often each skill, subagent, command and MCP
-server was used. The TUI doesn't show it yet.
+server was used. The TUI shows it as badges, a `Usage` line in the preview
+header, a phrase in the explanation, and a usage column in the budget panel
+(`c`). The TUI scans in the background after the first screen is drawn, so it
+never waits for it; `r` scans again. Changing the working directory with `d`
+doesn't scan again: item IDs are paths, so the same result applies.
 
 **What is read.** The session transcripts Claude Code keeps on disk:
 `projects/*/*.jsonl` and `projects/*/<session>/subagents/*.jsonl` inside
@@ -684,7 +700,8 @@ the history that is left". `--list` says "never (since 2026-11-07)", and
 says "no history". `--since` narrows the window: `30d`, `12w`, `48h` or a date
 such as `2026-10-01` (UTC). Files last changed before that aren't opened.
 
-**Turn it off.** `--no-usage` skips the scan, and no transcript is opened.
+**Turn it off.** `--no-usage` skips the scan, and no transcript is opened. This applies to the
+TUI too, which then shows no usage at all.
 
 A scan of a few hundred MB takes about a second. A line that can't be parsed
 is skipped, and the file gets one warning with the count. A last line that
