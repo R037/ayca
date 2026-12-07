@@ -9,6 +9,7 @@ import (
 	"runtime/debug"
 	"slices"
 	"strings"
+	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
@@ -19,6 +20,7 @@ import (
 	"github.com/R037/ayca/internal/preview"
 	"github.com/R037/ayca/internal/tree"
 	"github.com/R037/ayca/internal/tui"
+	"github.com/R037/ayca/internal/usage"
 )
 
 // version is set with -ldflags by `make build`; otherwise it comes from
@@ -48,6 +50,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 	list := fs.Bool("list", false, "print discovered context as plain text and exit (no TUI)")
 	jsonOut := fs.Bool("json", false, "print discovered context and the startup budget as JSON to stdout and exit (no TUI; for scripts and AI agents; cannot be combined with --list)")
 	view := fs.String("view", "", "view to start the TUI in: "+strings.Join(tui.ViewNames(), ", ")+" (default hierarchy)")
+	since := fs.String("since", "", "only count usage since this time, for --list and --json: a duration (30d, 12w, 48h) or a date (2026-10-01) (default: all history still on disk)")
+	noUsage := fs.Bool("no-usage", false, "don't read session transcripts: no usage history in --list and --json")
 	showVersion := fs.Bool("version", false, "print version and exit")
 	fs.Usage = func() {
 		fmt.Fprintf(stderr, "AYCA — All Your Context Are Belong To Us. Know what your agents know.\n\nUsage: ayca [flags]\n\nFlags:\n")
@@ -95,6 +99,15 @@ func run(args []string, stdout, stderr io.Writer) int {
 			windows[a] = w
 		}
 	}
+	var sinceTime time.Time
+	if *since != "" {
+		t, err := usage.ParseSince(*since, time.Now())
+		if err != nil {
+			fmt.Fprintln(stderr, "ayca:", err)
+			return 2
+		}
+		sinceTime = t
+	}
 	env, err := discovery.NewEnv(*path)
 	if err != nil {
 		fmt.Fprintln(stderr, "ayca:", err)
@@ -102,8 +115,16 @@ func run(args []string, stdout, stderr io.Writer) int {
 	}
 	res := discovery.Discover(env, agents)
 
+	// Transcripts are read only for --list and --json, and never with --no-usage.
+	var usageRep *usage.Report
+	if (*jsonOut || *list) && !*noUsage {
+		r := usage.Scan(res, usage.Options{Since: sinceTime, Agents: agents})
+		usageRep = &r
+		res.Warnings = append(res.Warnings, r.Warnings...)
+	}
+
 	if *jsonOut {
-		doc := jsonout.Build(res, budget.Estimate(res, agents, windows), versionString())
+		doc := jsonout.BuildWithUsage(res, budget.Estimate(res, agents, windows), versionString(), usageRep)
 		if err := jsonout.Write(stdout, doc); err != nil {
 			fmt.Fprintln(stderr, "ayca:", err)
 			return 1
@@ -113,7 +134,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 
 	if *list {
 		printList(stdout, res)
-		printBudget(stdout, budget.Estimate(res, agents, windows))
+		printBudget(stdout, budget.Estimate(res, agents, windows), usageRep, time.Now())
 		return 0
 	}
 
@@ -186,7 +207,7 @@ func printList(w io.Writer, res discovery.Result) {
 	}
 }
 
-func printBudget(w io.Writer, rep budget.Report) {
+func printBudget(w io.Writer, rep budget.Report, ur *usage.Report, now time.Time) {
 	fmt.Fprintf(w, "\nStartup context (estimate: bytes/4, files on disk only)\n")
 	for _, a := range rep.Agents {
 		fmt.Fprintf(w, "  %-8s ~%s tokens  %.1f%% of %s\n", a.Agent, budget.Human(a.Tokens), a.Percent(), budget.Human(a.Window))
@@ -194,7 +215,16 @@ func printBudget(w io.Writer, rep budget.Report) {
 			fmt.Fprintf(w, "    %-14s %3d item%-2s %7s tokens\n", tree.CategoryLabel(st.Category), st.Count, map[bool]string{true: "", false: "s"}[st.Count == 1], budget.Human(st.Tokens))
 		}
 		for _, e := range a.Entries {
-			fmt.Fprintf(w, "    %7s  %-40s %s\n", budget.Human(e.Tokens), e.Name, e.How)
+			if ur == nil {
+				fmt.Fprintf(w, "    %7s  %-40s %s\n", budget.Human(e.Tokens), e.Name, e.How)
+				continue
+			}
+			fmt.Fprintf(w, "    %7s  %-40s %-20s %s\n", budget.Human(e.Tokens), e.Name, e.How, usageText(ur, a.Agent, e.ItemID, now))
+		}
+		if ur != nil {
+			if line := unusedLine(ur, a); line != "" {
+				fmt.Fprintf(w, "    %s\n", line)
+			}
 		}
 		for _, n := range a.Notes {
 			fmt.Fprintf(w, "    note: %s\n", n)
@@ -203,4 +233,63 @@ func printBudget(w io.Writer, rep budget.Report) {
 			fmt.Fprintf(w, "    not counted: %s\n", strings.Join(a.NotCounted, "; "))
 		}
 	}
+}
+
+// usageText is the usage column of a budget entry ("" when the entry has no
+// usage, for example an instruction file).
+func usageText(ur *usage.Report, agent, id string, now time.Time) string {
+	u, ok := ur.ByItem[id]
+	h, _ := ur.HistoryFor(agent)
+	if !ok || !h.Available {
+		return ""
+	}
+	switch {
+	case h.Sessions == 0:
+		return "no history"
+	case u.Sessions == 0:
+		return "never (since " + dateOf(h.From) + ")"
+	}
+	return fmt.Sprintf("%d session%s \u00b7 %s", u.Sessions, map[bool]string{true: "", false: "s"}[u.Sessions == 1], ago(now, u.LastUsed))
+}
+
+// unusedLine totals the entries that were never used (the "listed but never
+// used" line under an agent's budget).
+func unusedLine(ur *usage.Report, a budget.Agent) string {
+	h, ok := ur.HistoryFor(a.Agent)
+	if !ok || !h.Available {
+		return ""
+	}
+	if h.Sessions == 0 {
+		return "usage: no history"
+	}
+	items, tokens := 0, 0
+	for _, e := range a.Entries {
+		if u, ok := ur.ByItem[e.ItemID]; ok && u.Sessions == 0 {
+			items++
+			tokens += e.Tokens
+		}
+	}
+	return fmt.Sprintf("listed but never used: %d item%s, %s tokens (history since %s, %d sessions)",
+		items, map[bool]string{true: "", false: "s"}[items == 1], budget.Human(tokens), dateOf(h.From), h.Sessions)
+}
+
+func dateOf(t time.Time) string {
+	if t.IsZero() {
+		return "?"
+	}
+	return t.UTC().Format("2006-01-02")
+}
+
+// ago formats how long before now t was ("3d ago").
+func ago(now, t time.Time) string {
+	d := now.Sub(t)
+	switch {
+	case t.IsZero():
+		return "unknown time"
+	case d < time.Hour:
+		return "<1h ago"
+	case d < 48*time.Hour:
+		return fmt.Sprintf("%dh ago", int(d.Hours()))
+	}
+	return fmt.Sprintf("%dd ago", int(d.Hours()/24))
 }

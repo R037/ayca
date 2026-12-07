@@ -106,6 +106,8 @@ ayca --window 1m             # compare against a 1M-token context window
 ayca --view effective        # start the TUI in another view (hierarchy, effective, filesystem, inventory)
 ayca --list                  # print the discovered context as plain text (no TUI)
 ayca --json                  # print it as JSON, for scripts and AI agents
+ayca --list --since 30d      # count usage since 30 days ago (also 12w, 48h, 2026-10-01)
+ayca --json --no-usage       # don't read session transcripts: no usage fields
 ayca --version
 ```
 
@@ -599,6 +601,53 @@ Tokens are estimated as bytes ÷ 4. The windows default to 200k for Claude
 Code and Cursor and 272k for Codex, but the real size depends on the model;
 set yours with `--window`. For exact numbers, run `/context` in Claude Code.
 
+## Usage history
+
+`--list` and `--json` show how often each skill, subagent, command and MCP
+server was used. The TUI doesn't show it yet.
+
+**What is read.** The session transcripts Claude Code keeps on disk:
+`projects/*/*.jsonl` and `projects/*/<session>/subagents/*.jsonl` inside
+`$CLAUDE_CONFIG_DIR` (default `~/.claude`). Codex and Cursor aren't read yet.
+Their usage shows as unavailable.
+
+**What is taken from them.** Names, ids, times, session ids and working
+directories, and nothing else: the `Skill` tool's skill name, the `Agent` or
+`Task` tool's `subagent_type`, the name of an `mcp__server__tool` call, and the
+name in a typed `/command`. Message text, other tool inputs, command arguments
+and tool results are never kept and never printed. Nothing is written to disk,
+and there's no cache.
+
+**How it is counted.** Per item: the sessions it was used in, the calls, and
+the first and last use. A tool call that appears on several lines counts once,
+and a subagent's calls count toward the session that started it. Items that
+load in every project (user-level skills and servers) show sessions from all
+projects, and `here` shows the sessions inside the current project. Items that
+belong to one project count only that project. A skill's name is matched with
+its folder and its frontmatter `name`; `plugin:name` goes to that plugin's
+item first. If two items match one name, both are credited and marked
+`ambiguous`. Built-in subagents (such as `Explore`) and built-in slash
+commands aren't items: the first are listed under `builtin` in `usage_history`,
+the second are ignored. Uses that match nothing go to `usage_unmatched`.
+
+claude.ai connectors (`claude_ai_<Name>` servers) are counted on the claude.ai
+connectors item. Its `tools` map holds calls per connector, keyed by the
+connector's name with unusual characters turned into `_` (so
+`claude.ai Google Drive` is `Google_Drive`).
+
+**How far back.** Claude Code deletes transcripts older than
+`cleanupPeriodDays` (30 days by default), so "never used" only means "not in
+the history that is left". `--list` says "never (since 2026-11-07)", and
+`usage_history` has the `from` and `to` dates. With no transcripts at all it
+says "no history". `--since` narrows the window: `30d`, `12w`, `48h` or a date
+such as `2026-10-01` (UTC). Files last changed before that aren't opened.
+
+**Turn it off.** `--no-usage` skips the scan, and no transcript is opened.
+
+A scan of a few hundred MB takes about a second. A line that can't be parsed
+is skipped, and the file gets one warning with the count. A last line that
+doesn't parse is ignored, because the file may still be written.
+
 ## How AYCA models loading
 
 Loading states and explanations come from explicit, per-agent rules in
@@ -649,7 +698,10 @@ behaviour; they don't come from inspecting a running agent. Other known limits:
 - Conditional rules are shown as conditional. AYCA doesn't evaluate whether
   their globs match the files you will touch.
 - Cursor's User Rules, Memories and built-in prompt live inside the app and
-  can't be read.
+  can't be read. Cursor's usage history isn't read either.
+- Usage comes from Claude Code's transcripts and covers only what is still on
+  disk (see [Usage history](#usage-history)). Codex usage isn't read yet. A
+  shared skill that Codex also reads shows only its Claude Code usage.
 - Duplicate detection is by physical file (symlinks and shared folders). Two
   files with similar or identical text at different paths aren't flagged yet.
 - Links are found in Markdown links, path-like text and `@imports`. A link
@@ -678,6 +730,8 @@ internal/explain/      Rule-based explanations; knowledge.go maps (agent, mechan
                        to how discovery works
 internal/frontmatter/  Small YAML frontmatter parser shared by budget, preview, effective
 internal/budget/       Startup context estimate per agent (tokens, % of window)
+internal/usage/        Reads Claude Code transcripts (claude.go), matches uses to items
+                       (match.go): sessions, calls, first/last use. Read-only, no cache
 internal/tree/         Hierarchy, Filesystem and Inventory trees, expansion state, filtering
 internal/preview/      Read-only file loading, Glamour rendering, frontmatter,
                        document links, in-document search

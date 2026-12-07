@@ -7,10 +7,12 @@ import (
 	"encoding/json"
 	"io"
 	"os"
+	"time"
 
 	"github.com/R037/ayca/internal/budget"
 	"github.com/R037/ayca/internal/discovery"
 	"github.com/R037/ayca/internal/effective"
+	"github.com/R037/ayca/internal/usage"
 )
 
 // SchemaVersion is bumped on incompatible changes to the document.
@@ -25,6 +27,54 @@ type Doc struct {
 	Items         []Item    `json:"items"`
 	Budget        []Agent   `json:"budget"`
 	Warnings      []Warning `json:"warnings"`
+	// Present only when transcripts were scanned (no --no-usage).
+	UsageHistory   []History   `json:"usage_history,omitempty"`
+	UsageUnmatched []Unmatched `json:"usage_unmatched,omitempty"`
+}
+
+// Usage is how often a skill, subagent, command or MCP item was used,
+// according to the agent's local transcripts. It is present on every such item
+// when transcripts were scanned. {"sessions": 0} means scanned, nothing found.
+// "here" counts the sessions inside the project root; for items that apply
+// only to this project, "sessions" is the same number. On the claude.ai
+// connectors item, "tools" holds calls per connector.
+type Usage struct {
+	Sessions  int            `json:"sessions"`
+	Calls     int            `json:"calls,omitempty"`
+	Here      int            `json:"here,omitempty"`
+	FirstUsed string         `json:"first_used,omitempty"`
+	LastUsed  string         `json:"last_used,omitempty"`
+	Tools     map[string]int `json:"tools,omitempty"`
+	Ambiguous bool           `json:"ambiguous,omitempty"`
+	Inferred  bool           `json:"inferred,omitempty"`
+}
+
+// History says what the usage scan covered for one agent.
+type History struct {
+	Agent     string         `json:"agent"`
+	Available bool           `json:"available"`
+	Reason    string         `json:"reason,omitempty"`
+	Files     int            `json:"files"`
+	Sessions  int            `json:"sessions"`
+	From      string         `json:"from,omitempty"`
+	To        string         `json:"to,omitempty"`
+	Builtin   map[string]int `json:"builtin,omitempty"` // built-in subagent types -> sessions
+}
+
+// Unmatched is a use that matches no discovered item.
+type Unmatched struct {
+	Agent    string `json:"agent"`
+	Kind     string `json:"kind"`
+	Name     string `json:"name"`
+	Sessions int    `json:"sessions"`
+	LastUsed string `json:"last_used,omitempty"`
+}
+
+func utc(t time.Time) string {
+	if t.IsZero() {
+		return ""
+	}
+	return t.UTC().Format(time.RFC3339)
 }
 
 // Project locates the inspected project.
@@ -69,6 +119,7 @@ type Item struct {
 	Children    []Item         `json:"children,omitempty"`
 	Found       []Found        `json:"found,omitempty"`
 	Load        []Load         `json:"load,omitempty"`
+	Usage       *Usage         `json:"usage,omitempty"`
 }
 
 // Found records one way an agent finds an item.
@@ -133,6 +184,15 @@ type Warning struct {
 
 // Build converts a discovery result and budget report into a Doc.
 func Build(res discovery.Result, rep budget.Report, version string) Doc {
+	return BuildWithUsage(res, rep, version, nil)
+}
+
+// BuildWithUsage is Build plus the usage report (nil: no usage fields).
+func BuildWithUsage(res discovery.Result, rep budget.Report, version string, ur *usage.Report) Doc {
+	var byItem map[string]usage.Usage
+	if ur != nil {
+		byItem = ur.ByItem
+	}
 	d := Doc{
 		SchemaVersion: SchemaVersion,
 		AycaVersion:   version,
@@ -163,7 +223,7 @@ func Build(res discovery.Result, rep budget.Report, version string) Doc {
 
 	ctx := effective.ContextOf(res)
 	for i := range res.Items {
-		d.Items = append(d.Items, buildItemAt(&res.Items[i], nil, startup, ctx))
+		d.Items = append(d.Items, buildItemAt(&res.Items[i], nil, startup, ctx, byItem))
 	}
 	for _, a := range rep.Agents {
 		ag := Agent{
@@ -183,16 +243,28 @@ func Build(res discovery.Result, rep budget.Report, version string) Doc {
 	for _, w := range res.Warnings {
 		d.Warnings = append(d.Warnings, Warning{Path: w.Path, Error: w.Err})
 	}
+	if ur != nil {
+		for _, w := range ur.Warnings {
+			d.Warnings = append(d.Warnings, Warning{Path: w.Path, Error: w.Err})
+		}
+		for _, h := range ur.History {
+			d.UsageHistory = append(d.UsageHistory, History{Agent: h.Agent, Available: h.Available, Reason: h.Reason,
+				Files: h.Files, Sessions: h.Sessions, From: utc(h.From), To: utc(h.To), Builtin: h.Builtin})
+		}
+		for _, u := range ur.Unmatched {
+			d.UsageUnmatched = append(d.UsageUnmatched, Unmatched{Agent: u.Agent, Kind: u.Kind, Name: u.Name, Sessions: u.Sessions, LastUsed: utc(u.LastUsed)})
+		}
+	}
 	return d
 }
 
 func buildItem(it *discovery.Item, startup map[string][]Startup) Item {
-	return buildItemAt(it, nil, startup, effective.Context{})
+	return buildItemAt(it, nil, startup, effective.Context{}, nil)
 }
 
 // buildItemAt converts it; parents are its ancestors (outermost first), so
 // children are classified under their parents.
-func buildItemAt(it *discovery.Item, parents []*discovery.Item, startup map[string][]Startup, ctx effective.Context) Item {
+func buildItemAt(it *discovery.Item, parents []*discovery.Item, startup map[string][]Startup, ctx effective.Context, byItem map[string]usage.Usage) Item {
 	chain := append(append([]*discovery.Item{}, parents...), it)
 	out := Item{
 		ID: it.ID, Name: it.Name, Path: it.Path, Target: it.Target,
@@ -211,7 +283,11 @@ func buildItemAt(it *discovery.Item, parents []*discovery.Item, startup map[stri
 		}
 	}
 	for i := range it.Children {
-		out.Children = append(out.Children, buildItemAt(&it.Children[i], chain, startup, ctx))
+		out.Children = append(out.Children, buildItemAt(&it.Children[i], chain, startup, ctx, byItem))
+	}
+	if u, ok := byItem[it.ID]; ok {
+		out.Usage = &Usage{Sessions: u.Sessions, Calls: u.Calls, Here: u.Here, FirstUsed: utc(u.FirstUsed), LastUsed: utc(u.LastUsed),
+			Tools: u.Tools, Ambiguous: u.Ambiguous, Inferred: u.Inferred}
 	}
 	for _, f := range it.Found {
 		out.Found = append(out.Found, Found{Agent: f.Agent, Path: f.Path, Mechanism: string(f.Mechanism),
