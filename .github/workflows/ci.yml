@@ -7,6 +7,9 @@ on:
 
 jobs:
   test:
+    # Windows support isn't done yet (path handling assumes Unix), so its
+    # result doesn't block merging.
+    continue-on-error: ${{ matrix.os == 'windows-latest' }}
     strategy:
       fail-fast: false
       matrix:

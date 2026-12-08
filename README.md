@@ -81,22 +81,13 @@ uses `sudo`. Or download an archive yourself:
 | macOS, Intel | [ayca_darwin_amd64.tar.gz](https://github.com/R037/ayca/releases/latest/download/ayca_darwin_amd64.tar.gz) |
 | Linux, x86-64 | [ayca_linux_amd64.tar.gz](https://github.com/R037/ayca/releases/latest/download/ayca_linux_amd64.tar.gz) |
 | Linux, ARM64 | [ayca_linux_arm64.tar.gz](https://github.com/R037/ayca/releases/latest/download/ayca_linux_arm64.tar.gz) |
-| Windows, x64 | [ayca_windows_amd64.zip](https://github.com/R037/ayca/releases/latest/download/ayca_windows_amd64.zip) |
-| Windows, ARM64 | [ayca_windows_arm64.zip](https://github.com/R037/ayca/releases/latest/download/ayca_windows_arm64.zip) |
 
 Verify an archive against
 [checksums.txt](https://github.com/R037/ayca/releases/latest/download/checksums.txt)
 (`sha256sum -c --ignore-missing checksums.txt`).
 
-On Windows, download the zip, extract `ayca.exe` and put it in a folder on your
-`PATH`. For example, in PowerShell:
-
-```powershell
-Invoke-WebRequest https://github.com/R037/ayca/releases/latest/download/ayca_windows_amd64.zip -OutFile ayca.zip; Expand-Archive ayca.zip -DestinationPath "$env:LOCALAPPDATA\Programs\ayca"
-```
-
-Then add `%LOCALAPPDATA%\Programs\ayca` to your `PATH`. Windows builds are new
-and less tested; please report problems.
+Windows isn't supported yet: about 40 tests fail there because path handling
+assumes Unix. Building from source works but expect problems.
 
 The binaries aren't signed. macOS quarantines a file downloaded with a
 browser (Gatekeeper); run `xattr -d com.apple.quarantine ./ayca` on it, or use

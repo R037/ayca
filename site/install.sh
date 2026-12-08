@@ -16,7 +16,7 @@ main() {
     Linux) os=linux ;;
     Darwin) os=darwin ;;
     *)
-      echo "Unsupported system: use the Windows instructions at https://ayca.roelnuyts.com/#install or build from source." >&2
+      echo "AYCA has prebuilt binaries for macOS and Linux. On other systems, build it from source: https://github.com/R037/ayca#build-it-yourself" >&2
       exit 1
       ;;
   esac

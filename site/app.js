@@ -45,6 +45,11 @@ document.querySelectorAll('.copy').forEach(function (button) {
   else if (/^win/i.test(platform) || (!platform && /windows/i.test(ua))) os = 'windows';
   else if (/mac/i.test(platform) || (!platform && /macintosh/i.test(ua))) os = 'mac';
   else if (/linux|x11|cros/i.test(hint)) os = 'linux';
+  if (os === 'windows') {
+    const note = document.getElementById('win-note');
+    if (note) note.hidden = false;
+    return;
+  }
   if (!os) return;
   const card = document.querySelector('.dl .card[data-os="' + os + '"]');
   if (card) card.classList.add('is-yours');

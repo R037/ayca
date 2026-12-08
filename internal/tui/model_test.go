@@ -143,9 +143,11 @@ func TestBatchedRunesStartSearch(t *testing.T) {
 }
 
 func TestBudgetPanel(t *testing.T) {
-	m := setupSize(t, 200, 50)
-	if !strings.Contains(ansi.Strip(m.View()), "startup context on disk: claude") {
-		t.Error("header should show the startup context percentage")
+	// Wide enough that a long temp dir (macOS: /private/var/folders/...)
+	// doesn't push the budget out of the header, which drops it first.
+	m := setupSize(t, 400, 50)
+	if v := ansi.Strip(m.View()); !strings.Contains(v, "startup context on disk: claude") {
+		t.Errorf("header should show the startup context percentage, got:\n%s", strings.SplitN(v, "\n", 3)[1])
 	}
 	m = press(m, "c")
 	view := ansi.Strip(m.View())

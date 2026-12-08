@@ -8,7 +8,7 @@ builds:
     binary: ayca
     env:
       - CGO_ENABLED=0
-    goos: [linux, darwin, windows]
+    goos: [linux, darwin]
     goarch: [amd64, arm64]
     flags:
       - -trimpath
@@ -21,9 +21,6 @@ archives:
     # No version in the name, so releases/latest/download/ links stay stable.
     name_template: "ayca_{{ .Os }}_{{ .Arch }}"
     wrap_in_directory: false
-    format_overrides:
-      - goos: windows
-        formats: [zip]
     files:
       - README.md
       - LICENSE

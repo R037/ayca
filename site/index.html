@@ -151,7 +151,7 @@ td.sv{color:var(--amber);text-align:right}
 .step .cmd+.cmd{margin-top:var(--s2)}
 .note{font-size:var(--t2);color:var(--fg-muted);margin:var(--s3) 0}
 .step h4{font:600 var(--t2) var(--mono);color:var(--fg-muted);margin:var(--s8) 0 var(--s3)}
-.dl{display:grid;grid-template-columns:repeat(3,1fr);gap:var(--s4)}
+.dl{display:grid;grid-template-columns:repeat(2,1fr);gap:var(--s4)}
 .dl .card{padding:var(--s4);display:flex;flex-direction:column;gap:var(--s3);position:relative}
 .dl .os{font:700 var(--t3) var(--mono);display:flex;align-items:center;justify-content:space-between;gap:var(--s2)}
 .dl .btns{gap:var(--s2)}
@@ -222,7 +222,7 @@ footer .word{font-size:var(--t3);margin-right:var(--s3)}
    <p class="lead">AYCA is a local-first terminal explorer for the context AI coding agents read: instruction files and their @imports, memory, rules, skills, subagents, commands, hooks, MCP servers, and what only exists at runtime.</p>
    <div class="cmd"><span class="pr">$</span><code>curl -fsSL https://ayca.roelnuyts.com/install.sh | sh</code><button class="copy" type="button" aria-label="Copy install command" data-copy="curl -fsSL https://ayca.roelnuyts.com/install.sh | sh">copy</button></div>
    <div class="btns"><a class="btn pri" href="#install">Download</a><a class="btn" href="https://github.com/R037/ayca">View on GitHub</a></div>
-   <p class="fine">macOS · Linux · Windows · read-only · MIT</p>
+   <p class="fine">macOS · Linux · read-only · MIT</p>
   </div>
   <div class="term hero-t" role="img" aria-label="Mock of the AYCA terminal UI: a tree of global and project context on the left and the selected skill on the right.">
    <div class="bar"><i></i><i></i><i></i><b>ayca — ~/code/my-app</b></div>
@@ -366,10 +366,9 @@ footer .word{font-size:var(--t3);margin-right:var(--s3)}
     <div class="dl">
      <div class="card" data-os="mac"><div class="os"><span>macOS</span><span class="chip a">your system</span></div><div class="btns"><a class="btn" href="https://github.com/R037/ayca/releases/latest/download/ayca_darwin_arm64.tar.gz">Apple silicon</a><a class="btn" href="https://github.com/R037/ayca/releases/latest/download/ayca_darwin_amd64.tar.gz">Intel</a></div></div>
      <div class="card" data-os="linux"><div class="os"><span>Linux</span><span class="chip a">your system</span></div><div class="btns"><a class="btn" href="https://github.com/R037/ayca/releases/latest/download/ayca_linux_amd64.tar.gz">x86-64</a><a class="btn" href="https://github.com/R037/ayca/releases/latest/download/ayca_linux_arm64.tar.gz">ARM64</a></div></div>
-     <div class="card" data-os="windows"><div class="os"><span>Windows</span><span class="chip a">your system</span></div><div class="btns"><a class="btn" href="https://github.com/R037/ayca/releases/latest/download/ayca_windows_amd64.zip">x64</a><a class="btn" href="https://github.com/R037/ayca/releases/latest/download/ayca_windows_arm64.zip">ARM64</a></div></div>
     </div>
     <p class="small">Unsigned builds. On macOS, a browser download needs <code>xattr -d com.apple.quarantine ayca</code>. Checksums: <a href="https://github.com/R037/ayca/releases/latest/download/checksums.txt">checksums.txt</a></p>
-    <p class="small" style="margin-top:var(--s1)">Windows builds are new; report problems on <a href="https://github.com/R037/ayca/issues">GitHub</a>.</p>
+    <p class="small" id="win-note" hidden>Windows isn't supported yet. You can build from source, but expect rough edges.</p>
     <details class="card">
      <summary>Build it yourself</summary>
      <div class="inner">

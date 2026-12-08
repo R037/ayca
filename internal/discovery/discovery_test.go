@@ -240,7 +240,13 @@ func TestSymlinkedSkillsAreMergedAcrossAgents(t *testing.T) {
 	if s.Path != claudeLink || !reflect.DeepEqual(s.Agents, []string{"claude", "codex"}) || len(s.Aliases) != 2 {
 		t.Fatalf("merged skill = path %s agents %v aliases %v", s.Path, s.Agents, s.Aliases)
 	}
-	if s.Target != shared || s.Scope != ScopeGlobal {
+	// Target is the fully resolved path; t.TempDir() may sit behind a
+	// symlink (macOS /var -> /private/var).
+	realShared, err := filepath.EvalSymlinks(shared)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.Target != realShared || s.Scope != ScopeGlobal {
 		t.Fatalf("target=%s scope=%s", s.Target, s.Scope)
 	}
 	// Children: scripts/ dir (with run.sh) first, then SKILL.md.
