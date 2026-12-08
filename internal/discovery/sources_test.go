@@ -5,6 +5,8 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/R037/ayca/internal/pathutil"
 )
 
 func children(it Item) []string {
@@ -40,7 +42,7 @@ func TestManagedPolicy(t *testing.T) {
 
 func TestAutoMemory(t *testing.T) {
 	f := newFixture(t)
-	key := claudeProjectKey(f.proj)
+	key := pathutil.ClaudeProjectKey(f.proj)
 	if strings.ContainsAny(key, "/._") {
 		t.Fatalf("key not sanitized: %s", key)
 	}
@@ -73,14 +75,14 @@ func TestHooksAndScripts(t *testing.T) {
 	// User hook with a script path under ~.
 	script := f.write(filepath.Join(f.home, ".claude", "hooks", "state.sh"), "echo hi")
 	f.write(filepath.Join(f.home, ".claude", "settings.json"), `{"hooks":{
-		"SessionStart":[{"matcher":"startup","hooks":[{"type":"command","command":"bash '`+script+`' session","timeout":10}]}],
+		"SessionStart":[{"matcher":"startup","hooks":[{"type":"command","command":"bash '`+jsonEsc(script)+`' session","timeout":10}]}],
 		"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"curl -H 'Authorization: Bearer abcdefghijklmnop' https://x"}]}]}}`)
 	// Plugin hook using ${CLAUDE_PLUGIN_ROOT} and a sibling script argument.
 	root := filepath.Join(f.home, ".claude", "plugins", "cache", "m", "sp", "1.0")
 	f.write(filepath.Join(root, "hooks", "run-hook.cmd"), "runner")
 	f.write(filepath.Join(root, "hooks", "session-start"), "cat skill.md")
 	f.write(filepath.Join(root, "hooks", "hooks.json"), `{"hooks":{"SessionStart":[{"hooks":[{"type":"command","command":"\"${CLAUDE_PLUGIN_ROOT}/hooks/run-hook.cmd\" session-start"}]}]}}`)
-	f.write(filepath.Join(f.home, ".claude", "plugins", "installed_plugins.json"), `{"plugins":{"sp@m":[{"scope":"user","installPath":"`+root+`"}]}}`)
+	f.write(filepath.Join(f.home, ".claude", "plugins", "installed_plugins.json"), `{"plugins":{"sp@m":[{"scope":"user","installPath":"`+jsonEsc(root)+`"}]}}`)
 	// Codex (same layout) and Cursor (flat layout, relative script).
 	f.write(filepath.Join(f.home, ".codex", "hooks.json"), `{"hooks":{"SessionStart":[{"hooks":[{"type":"command","command":"true"}]}]}}`)
 	f.write(filepath.Join(f.proj, ".cursor", "hooks", "fmt.sh"), "prettier")
@@ -182,7 +184,7 @@ func TestAgentsCommandsOutputStyles(t *testing.T) {
 	f.write(filepath.Join(f.proj, ".cursor", "commands", "lint.md"), "lint")
 	root := filepath.Join(f.home, ".claude", "plugins", "cache", "m", "sp", "1.0")
 	f.write(filepath.Join(root, "agents", "helper.md"), "helper")
-	f.write(filepath.Join(f.home, ".claude", "plugins", "installed_plugins.json"), `{"plugins":{"sp@m":[{"installPath":"`+root+`"}]}}`)
+	f.write(filepath.Join(f.home, ".claude", "plugins", "installed_plugins.json"), `{"plugins":{"sp@m":[{"installPath":"`+jsonEsc(root)+`"}]}}`)
 
 	res := f.discover(f.proj)
 	cases := []struct {
@@ -261,5 +263,29 @@ func TestDeferredPerAgent(t *testing.T) {
 	}
 	if nested := find(t, res, filepath.Join(f.proj, "sub", "CLAUDE.md")); !nested.DeferredForAll() {
 		t.Errorf("nested CLAUDE.md should be deferred: %v", nested.DeferredFor)
+	}
+}
+
+// Files written on Windows have CRLF line ends (and sometimes a BOM): imports
+// and hook configs must read the same as with LF.
+func TestCRLFFiles(t *testing.T) {
+	f := newFixture(t)
+	f.write(filepath.Join(f.proj, "docs", "a.md"), "# a\r\n")
+	f.write(filepath.Join(f.proj, "CLAUDE.md"), "See @docs/a.md\r\nand @docs/gone.md\r\n\r\n```\r\n@docs/fenced.md\r\n```\r\n")
+	f.write(filepath.Join(f.proj, ".claude", "settings.json"), "\xef\xbb\xbf{\r\n  \"hooks\": {\r\n    \"Stop\": [{\"hooks\": [{\"type\": \"command\", \"command\": \"true\"}]}]\r\n  }\r\n}\r\n")
+	res := f.discover(f.proj)
+	root := find(t, res, filepath.Join(f.proj, "CLAUDE.md"))
+	if got := children(root); !reflect.DeepEqual(got, []string{"@docs/a.md", "@docs/gone.md"}) {
+		t.Errorf("imports = %v", got)
+	}
+	if !root.Children[1].Missing || root.Children[0].Missing {
+		t.Errorf("missing flags: %+v", root.Children)
+	}
+	var hook bool
+	for _, it := range res.Items {
+		hook = hook || (it.Category == CategoryHook && it.Name == "Stop · true")
+	}
+	if !hook {
+		t.Errorf("hook from a BOM + CRLF settings.json missing; warnings %v", res.Warnings)
 	}
 }

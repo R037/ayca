@@ -8,11 +8,12 @@ import (
 
 	"github.com/R037/ayca/internal/budget"
 	"github.com/R037/ayca/internal/discovery"
+	"github.com/R037/ayca/internal/testfixture"
 )
 
 func skillOverridesSetup(t *testing.T, user, project string) (discovery.Result, string, string) {
 	t.Helper()
-	root := t.TempDir()
+	root := testfixture.TempDir(t)
 	home, proj := filepath.Join(root, "home"), filepath.Join(root, "proj")
 	w := func(p, c string) {
 		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {

@@ -5,8 +5,11 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"slices"
 	"strings"
+
+	"github.com/R037/ayca/internal/pathutil"
 )
 
 // Claude Code expands "@path" references in CLAUDE.md files (and in the files
@@ -16,9 +19,19 @@ const maxImportDepth = 5
 var (
 	fencedCode   = regexp.MustCompile("(?s)(```|~~~).*?(```|~~~)")
 	inlineCode   = regexp.MustCompile("`[^`\n]*`")
-	importToken  = regexp.MustCompile(`(?:^|[\s(\[])@((?:~/|/|\.{1,2}/)?[A-Za-z0-9_.\-/~]+)`)
+	importToken  = newImportToken()
 	hasExtension = regexp.MustCompile(`\.[A-Za-z0-9]{1,8}$`)
 )
+
+// newImportToken matches "@path" references. Paths are written with "/"; on
+// Windows a backslash is accepted as a separator too.
+func newImportToken() *regexp.Regexp {
+	sep := `/`
+	if runtime.GOOS == "windows" {
+		sep = `/\\`
+	}
+	return regexp.MustCompile(`(?:^|[\s(\[])@((?:~[` + sep + `]|[` + sep + `]|\.{1,2}[` + sep + `])?[A-Za-z0-9_.\-` + sep + `~]+)`)
+}
 
 // resolveImports attaches imported files as children of Claude instruction
 // files. Missing targets that clearly look like paths are kept (flagged
@@ -56,7 +69,7 @@ func (c *collector) imports(file, parentID string, scope Scope, seen map[string]
 		p := c.resolveImportPath(tok, filepath.Dir(file))
 		id := parentID + "@" + tok
 		if !fileExists(p) {
-			if strings.Contains(tok, "/") || hasExtension.MatchString(tok) {
+			if strings.ContainsAny(tok, `/\`) || hasExtension.MatchString(tok) {
 				if !seen["missing:"+p] {
 					seen["missing:"+p] = true
 					out = append(out, Item{ID: id, Name: "@" + tok, Path: p, Category: CategoryInstruction, Scope: scope,
@@ -81,12 +94,12 @@ func (c *collector) imports(file, parentID string, scope Scope, seen map[string]
 
 func (c *collector) resolveImportPath(tok, dir string) string {
 	switch {
-	case strings.HasPrefix(tok, "~/"):
-		return filepath.Join(c.env.Home, tok[2:])
-	case filepath.IsAbs(tok):
-		return filepath.Clean(tok)
+	case strings.HasPrefix(tok, "~/") || strings.HasPrefix(tok, `~\`):
+		return filepath.Join(c.env.Home, pathutil.FromRef(tok[2:]))
+	case filepath.IsAbs(pathutil.FromRef(tok)):
+		return filepath.Clean(pathutil.FromRef(tok))
 	default:
-		return filepath.Join(dir, tok)
+		return filepath.Join(dir, pathutil.FromRef(tok))
 	}
 }
 

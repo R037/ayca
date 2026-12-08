@@ -3,12 +3,12 @@ package effective
 import (
 	"os"
 	"path/filepath"
-	"regexp"
 	"strings"
 	"testing"
 
 	"github.com/R037/ayca/internal/budget"
 	"github.com/R037/ayca/internal/discovery"
+	"github.com/R037/ayca/internal/pathutil"
 	"github.com/R037/ayca/internal/testfixture"
 )
 
@@ -108,8 +108,8 @@ func TestClassifyFixture(t *testing.T) {
 		{"skill", claude, path(p(".claude/skills/deploy")), Listed, "", []string{"name and description listed", "SKILL.md loads when the skill is invoked"}},
 		{"skill SKILL.md", claude, child(p(".claude/skills/deploy"), p(".claude/skills/deploy/SKILL.md")), Invocation, "", []string{"full text loads when the skill is invoked"}},
 		{"skill script", claude, child(p(".claude/skills/deploy"), p(".claude/skills/deploy/scripts/deploy.sh")), OnDemand, "", []string{"run, not read", "never runs"}},
-		{"skill reference", claude, child(sk, sk+"/references/patterns.md"), OnDemand, "", []string{"supporting file"}},
-		{"skill folder", claude, child(sk, sk+"/references"), OnDemand, "", nil},
+		{"skill reference", claude, child(sk, filepath.Join(sk, "references", "patterns.md")), OnDemand, "", []string{"supporting file"}},
+		{"skill folder", claude, child(sk, filepath.Join(sk, "references")), OnDemand, "", nil},
 		{"pdf claude", claude, name("pdf"), Listed, "", nil},
 		{"disabled plugin skill", claude, name("demo-skill"), Disabled, "", []string{"plugin demo"}},
 		{"disabled plugin skill file", claude, func() []*discovery.Item {
@@ -226,8 +226,8 @@ func TestClassifyExtras(t *testing.T) {
 	write(t, fx.P(".claude/commands/bare.md"), "No description here.\n")
 	write(t, fx.P(".cursor/rules/manual.mdc"), "Just text.\n")
 	write(t, fx.P(".cursorrules"), "old rules\n")
-	memKey := regexp.MustCompile(`[^A-Za-z0-9]`).ReplaceAllString(fx.Project, "-")
-	mem := fx.H(".claude/projects/" + memKey + "/memory")
+	memKey := pathutil.ClaudeProjectKey(fx.Project)
+	mem := fx.H(filepath.Join(".claude", "projects", memKey, "memory"))
 	write(t, filepath.Join(mem, "MEMORY.md"), "- [topic](topic.md)\n")
 	write(t, filepath.Join(mem, "topic.md"), "details\n")
 

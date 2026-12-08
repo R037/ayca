@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/R037/ayca/internal/discovery"
+	"github.com/R037/ayca/internal/testfixture"
 )
 
 func write(t *testing.T, p, content string) {
@@ -22,7 +23,7 @@ func write(t *testing.T, p, content string) {
 // setup builds a home and a git project and returns the discovery result.
 func setup(t *testing.T, build func(home, proj string)) discovery.Result {
 	t.Helper()
-	root := t.TempDir()
+	root := testfixture.TempDir(t)
 	home, proj := filepath.Join(root, "home"), filepath.Join(root, "proj")
 	if err := os.MkdirAll(filepath.Join(proj, ".git"), 0o755); err != nil {
 		t.Fatal(err)

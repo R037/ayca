@@ -10,6 +10,7 @@ import (
 	"github.com/R037/ayca/internal/discovery"
 	"github.com/R037/ayca/internal/effective"
 	"github.com/R037/ayca/internal/explain"
+	"github.com/R037/ayca/internal/pathutil"
 	"github.com/R037/ayca/internal/tree"
 )
 
@@ -120,12 +121,19 @@ func (m *Model) rebuild() {
 
 // wdLabel is the working directory relative to the project root ("." for
 // the root itself).
-func (m Model) wdLabel() string {
+func (m Model) wdLabel() string { return m.dirLabel(m.wd) }
+
+// dirLabel renders dir relative to the project root with "/" separators ("."
+// for the root itself), or ~-shortened when it is outside the project.
+func (m Model) dirLabel(dir string) string {
 	root := m.base.Env.ProjectRoot
-	if rel, err := filepath.Rel(root, m.wd); err == nil && !strings.HasPrefix(rel, "..") {
-		return rel
+	if pathutil.Equal(root, dir) {
+		return "."
 	}
-	return m.base.Env.Tilde(m.wd)
+	if rel, ok := pathutil.Under(root, dir); ok {
+		return filepath.ToSlash(rel)
+	}
+	return m.base.Env.Tilde(dir)
 }
 
 // wdHeader is the working directory label for the header line.

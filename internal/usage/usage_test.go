@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/R037/ayca/internal/discovery"
+	"github.com/R037/ayca/internal/pathutil"
 	"github.com/R037/ayca/internal/testfixture"
 	"github.com/R037/ayca/internal/usage"
 )
@@ -298,7 +299,7 @@ func TestHereAndTotal(t *testing.T) {
 	testfixture.WriteLines(t, filepath.Join(dir, "-s", "sibling.jsonl"),
 		asst(t2, "sibling", sibling, "u4", skill("a7", "pdf")))
 	// No cwd on the record: the folder name decides, best effort.
-	testfixture.WriteLines(t, filepath.Join(dir, strings.NewReplacer("/", "-", ".", "-").Replace(f.Project), "nocwd.jsonl"),
+	testfixture.WriteLines(t, filepath.Join(dir, pathutil.ClaudeProjectKey(f.Project), "nocwd.jsonl"),
 		strings.Replace(asst(t2, "nocwd", "", "u5", skill("a8", "pdf")), `"cwd":"",`, "", 1))
 
 	res, rep := scan(t, f, usage.Options{})

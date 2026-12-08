@@ -9,6 +9,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/R037/ayca/internal/pathutil"
 	"github.com/R037/ayca/internal/preview"
 	"github.com/R037/ayca/internal/tree"
 )
@@ -82,10 +83,7 @@ func realOr(p string) string {
 	return filepath.Clean(p)
 }
 
-func within(dir, p string) bool {
-	rel, err := filepath.Rel(dir, p)
-	return err == nil && rel != ".." && !strings.HasPrefix(rel, "../")
-}
+func within(dir, p string) bool { return pathutil.Within(p, dir) }
 
 // allowed returns the predicate that decides which existing link targets
 // may be opened: the item's own folder, the project and the agents' config

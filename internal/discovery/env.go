@@ -5,7 +5,8 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
-	"strings"
+
+	"github.com/R037/ayca/internal/pathutil"
 )
 
 // Env describes the directories discovery runs against. Tests construct it
@@ -87,7 +88,7 @@ func NewEnvWith(cwd, home string, getenv func(string) string) Env {
 func (e Env) WithCwd(dir string) Env {
 	dir = filepath.Clean(dir)
 	e.Cwd = dir
-	if dir != e.ProjectRoot {
+	if !pathutil.Equal(dir, e.ProjectRoot) {
 		if _, ok := under(e.ProjectRoot, dir); !ok {
 			e.ProjectRoot = findProjectRoot(dir)
 		}
@@ -116,7 +117,7 @@ func (e Env) ProjectDirs() []string {
 	var dirs []string
 	for d := e.Cwd; ; d = filepath.Dir(d) {
 		dirs = append([]string{d}, dirs...)
-		if d == e.ProjectRoot || filepath.Dir(d) == d {
+		if pathutil.Equal(d, e.ProjectRoot) || filepath.Dir(d) == d {
 			break
 		}
 	}
@@ -128,7 +129,7 @@ func (e Env) ProjectDirs() []string {
 func (e Env) AncestorDirs() []string {
 	var dirs []string
 	for d := filepath.Dir(e.ProjectRoot); ; d = filepath.Dir(d) {
-		if d == e.ProjectRoot {
+		if pathutil.Equal(d, e.ProjectRoot) {
 			break
 		}
 		dirs = append(dirs, d)
@@ -144,11 +145,11 @@ func (e Env) Tilde(p string) string {
 	if e.Home == "" {
 		return p
 	}
-	if p == e.Home {
+	if pathutil.Equal(p, e.Home) {
 		return "~"
 	}
 	if rel, ok := under(e.Home, p); ok {
-		return "~/" + rel
+		return "~/" + filepath.ToSlash(rel)
 	}
 	return p
 }
@@ -157,23 +158,18 @@ func (e Env) Tilde(p string) string {
 // it, otherwise ~-shortened.
 func (e Env) DisplayPath(p string) string {
 	if rel, ok := under(e.ProjectRoot, p); ok {
-		return rel
+		return filepath.ToSlash(rel)
 	}
 	return e.Tilde(p)
 }
 
-// under reports whether p is strictly inside dir, returning the relative path.
-func under(dir, p string) (string, bool) {
-	rel, err := filepath.Rel(dir, p)
-	if err != nil || rel == "." || rel == ".." || strings.HasPrefix(rel, "../") {
-		return "", false
-	}
-	return rel, true
-}
+// under reports whether p is strictly inside dir, returning the relative path
+// (native separators; use filepath.ToSlash for display).
+func under(dir, p string) (string, bool) { return pathutil.Under(dir, p) }
 
 // scopeOf classifies a path that lives in a project or ancestor directory.
 func (e Env) scopeOf(p string) Scope {
-	if p == e.ProjectRoot {
+	if pathutil.Equal(p, e.ProjectRoot) {
 		return ScopeProject
 	}
 	if _, ok := under(e.ProjectRoot, p); ok {
@@ -185,7 +181,7 @@ func (e Env) scopeOf(p string) Scope {
 // isGlobalPath reports whether p is inside one of the user-level agent
 // configuration locations.
 func (e Env) isGlobalPath(p string) bool {
-	if p == e.ClaudeJSON {
+	if pathutil.Equal(p, e.ClaudeJSON) {
 		return false // holds both user- and project(local)-scoped entries
 	}
 	for _, d := range []string{e.ClaudeDir, e.CodexHome, e.CursorDir, e.AgentsDir} {

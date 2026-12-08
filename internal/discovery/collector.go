@@ -8,6 +8,8 @@ import (
 	"slices"
 	"sort"
 	"strings"
+
+	"github.com/R037/ayca/internal/pathutil"
 )
 
 const (
@@ -117,7 +119,7 @@ func (c *collector) add(it Item) {
 			key += "#" + it.ID
 		}
 	}
-	if real != filepath.Clean(it.Path) {
+	if !pathutil.Equal(real, it.Path) { // reached through a symlink (or an 8.3 short name)
 		it.Target = real
 	}
 	// Anything inside a user-level config directory is global, even when the
@@ -188,7 +190,7 @@ func sortAgents(a []string) {
 func assignChildIDs(parent string, items []Item) {
 	for i := range items {
 		if items[i].ID == "" {
-			items[i].ID = parent + "/" + items[i].Name
+			items[i].ID = parent + string(filepath.Separator) + items[i].Name
 		}
 		assignChildIDs(items[i].ID, items[i].Children)
 	}
@@ -272,7 +274,7 @@ func (c *collector) skillsAt(dir string, scope Scope, note string, agents []stri
 			continue
 		}
 		p := filepath.Join(dir, e.Name())
-		if p == skip {
+		if skip != "" && pathutil.Equal(p, skip) {
 			continue
 		}
 		fi, ok := c.stat(p)
@@ -337,7 +339,7 @@ func (c *collector) listDir(dir, parentID string, cat Category, scope Scope, age
 		if !ok {
 			continue
 		}
-		id := parentID + "/" + e.Name()
+		id := filepath.Join(parentID, e.Name())
 		if fi.IsDir() && e.Type()&fs.ModeSymlink != 0 {
 			if r := realPath(p); c.isCycle(r) {
 				out = append(out, Item{
@@ -383,7 +385,7 @@ func pruneEmptyDirs(items []Item) []Item {
 // currently being listed.
 func (c *collector) isCycle(real string) bool {
 	for _, d := range c.listing {
-		if d == real || strings.HasPrefix(d, real+string(filepath.Separator)) {
+		if pathutil.Within(d, real) {
 			return true
 		}
 	}

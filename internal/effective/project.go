@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/R037/ayca/internal/discovery"
+	"github.com/R037/ayca/internal/pathutil"
 )
 
 // GroupKey identifies one of the five projection groups.
@@ -184,7 +185,7 @@ func excludedReason(env discovery.Env, it *discovery.Item) string {
 	}
 	cwd := "the project root"
 	if r, ok := under(env.ProjectRoot, env.Cwd); ok {
-		cwd = r + "/"
+		cwd = filepath.ToSlash(r) + "/"
 	}
 	return fmt.Sprintf("In %s/, which is not on the path from the project root to %s — not loaded from this working directory", dir, cwd)
 }
@@ -199,10 +200,10 @@ func projectDirOf(it *discovery.Item, root string) string {
 		return ""
 	}
 	d := filepath.Dir(it.Path) // for a rules dir: .../.claude/rules -> .../.claude
-	if strings.HasPrefix(filepath.Base(d), ".") && d != root {
+	if strings.HasPrefix(filepath.Base(d), ".") && !pathutil.Equal(d, root) {
 		d = filepath.Dir(d)
 	}
-	if d != root {
+	if !pathutil.Equal(d, root) {
 		if _, ok := under(root, d); !ok {
 			return ""
 		}
@@ -218,7 +219,7 @@ func CandidateDirs(base, full discovery.Result) []string {
 	root := full.Env.ProjectRoot
 	set := map[string]bool{}
 	for d := base.Env.Cwd; ; d = filepath.Dir(d) {
-		if d == root {
+		if pathutil.Equal(d, root) {
 			break
 		}
 		if _, ok := under(root, d); !ok {

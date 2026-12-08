@@ -17,7 +17,7 @@ const maxRead = 1 << 20
 // Split separates a leading YAML front matter block ("---\n...\n---") from
 // the body. CRLF tolerant. ok=false when there is none.
 func Split(text string) (fm, body string, ok bool) {
-	text = strings.ReplaceAll(text, "\r\n", "\n")
+	text = strings.TrimPrefix(strings.ReplaceAll(text, "\r\n", "\n"), "\ufeff") // CRLF and a UTF-8 BOM (Windows editors)
 	if !strings.HasPrefix(text, "---\n") {
 		return "", text, false
 	}

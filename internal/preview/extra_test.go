@@ -15,7 +15,8 @@ import (
 
 func find(refs []Ref, suffix string) *Ref {
 	for i := range refs {
-		if strings.HasSuffix(refs[i].Target, suffix) {
+		// Targets are native paths; suffixes are written with "/".
+		if strings.HasSuffix(filepath.ToSlash(refs[i].Target), filepath.ToSlash(suffix)) {
 			return &refs[i]
 		}
 	}

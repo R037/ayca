@@ -15,6 +15,7 @@ import (
 	"github.com/R037/ayca/internal/discovery"
 	"github.com/R037/ayca/internal/effective"
 	fmatter "github.com/R037/ayca/internal/frontmatter"
+	"github.com/R037/ayca/internal/pathutil"
 )
 
 // Field is one labelled value.
@@ -419,7 +420,7 @@ func where(chain []*discovery.Item, agent string) []Field {
 				real = r
 			}
 		}
-		if real != "" && real != filepath.Clean(last.Path) {
+		if real != "" && !pathutil.Equal(real, last.Path) {
 			out = append(out, Field{"Real path", real})
 		}
 	}
@@ -511,7 +512,7 @@ func missingRefs(skillDir string) []string {
 		if strings.Contains(ref, "://") || strings.HasPrefix(ref, "mailto:") || filepath.IsAbs(ref) {
 			continue
 		}
-		if _, err := os.Stat(filepath.Join(skillDir, ref)); err != nil && !slices.Contains(out, ref) {
+		if _, err := os.Stat(filepath.Join(skillDir, pathutil.FromRef(ref))); err != nil && !slices.Contains(out, ref) {
 			out = append(out, ref)
 		}
 	}
@@ -522,7 +523,7 @@ func related(chain []*discovery.Item, agent string, ctx effective.Context) []str
 	top, last := chain[0], chain[len(chain)-1]
 	var out []string
 
-	if r, err := filepath.EvalSymlinks(last.Path); err == nil && !last.Virtual && last.Path != "" && r != filepath.Clean(last.Path) {
+	if r, err := filepath.EvalSymlinks(last.Path); err == nil && !last.Virtual && last.Path != "" && !pathutil.Equal(r, last.Path) {
 		out = append(out, fmt.Sprintf("%s is a symlink to %s.", ctx.Env.DisplayPath(last.Path), ctx.Env.DisplayPath(r)))
 	}
 	if len(last.Aliases) > 0 {
@@ -696,7 +697,7 @@ func (e Explanation) Markdown() string {
 
 // md wraps a value that looks like a path in code ticks.
 func md(v string) string {
-	if strings.HasPrefix(v, "/") || strings.HasPrefix(v, "~") {
+	if strings.HasPrefix(v, "/") || strings.HasPrefix(v, "~") || filepath.IsAbs(v) {
 		return "`" + v + "`"
 	}
 	return v

@@ -21,10 +21,24 @@ type Fixture struct {
 	ManagedDir string // Root/etc/claude-code
 }
 
-// New builds the fixture in t.TempDir().
+// TempDir is t.TempDir() with symlinks and Windows 8.3 short names resolved
+// (RUNNER~1 becomes runneradmin; macOS /var becomes /private/var). AYCA
+// resolves paths the same way, so a path built from this directory matches
+// the IDs and paths it reports. Tests that build their own root use it
+// instead of t.TempDir().
+func TempDir(t testing.TB) string {
+	t.Helper()
+	dir := t.TempDir()
+	if r, err := filepath.EvalSymlinks(dir); err == nil {
+		dir = r
+	}
+	return dir
+}
+
+// New builds the fixture in a TempDir.
 func New(t testing.TB) *Fixture {
 	t.Helper()
-	f, err := Write(t.TempDir())
+	f, err := Write(TempDir(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -100,7 +114,7 @@ func (w *writer) symlink(target, link string) {
 		return
 	}
 	if w.err = os.MkdirAll(filepath.Dir(link), 0o755); w.err == nil {
-		w.err = os.Symlink(target, link)
+		w.err = os.Symlink(filepath.FromSlash(target), link)
 	}
 }
 

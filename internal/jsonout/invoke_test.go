@@ -9,10 +9,11 @@ import (
 
 	"github.com/R037/ayca/internal/budget"
 	"github.com/R037/ayca/internal/discovery"
+	"github.com/R037/ayca/internal/testfixture"
 )
 
 func TestInvokeNameAndOverrideInJSON(t *testing.T) {
-	root := t.TempDir()
+	root := testfixture.TempDir(t)
 	home, proj := filepath.Join(root, "home"), filepath.Join(root, "proj")
 	if err := os.MkdirAll(filepath.Join(proj, ".git"), 0o755); err != nil {
 		t.Fatal(err)

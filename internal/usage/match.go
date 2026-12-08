@@ -10,6 +10,7 @@ import (
 
 	"github.com/R037/ayca/internal/discovery"
 	"github.com/R037/ayca/internal/frontmatter"
+	"github.com/R037/ayca/internal/pathutil"
 )
 
 // Built-in subagent types of Claude Code. They aren't items on disk.
@@ -43,12 +44,6 @@ var nonServerChar = regexp.MustCompile(`[^A-Za-z0-9_-]`)
 func normServer(s string) string { return nonServerChar.ReplaceAllString(s, "_") }
 
 const connectorPrefix = "claude_ai_"
-
-var nonAlnum = regexp.MustCompile(`[^A-Za-z0-9]`)
-
-// claudeProjectKey is how Claude Code names a project's folder under
-// ~/.claude/projects (the same rule as in discovery).
-func claudeProjectKey(dir string) string { return nonAlnum.ReplaceAllString(dir, "-") }
 
 func realPath(p string) string {
 	if r, err := filepath.EvalSymlinks(p); err == nil {
@@ -345,11 +340,7 @@ func newProjectMatcher(root string) *projectMatcher {
 	if r := realPath(root); r != roots[0] {
 		roots = append(roots, r)
 	}
-	return &projectMatcher{roots: roots, key: claudeProjectKey(roots[0]), cache: map[string]bool{}, rcache: map[string]string{}}
-}
-
-func within(dir, root string) bool {
-	return dir == root || strings.HasPrefix(dir, strings.TrimSuffix(root, "/")+"/")
+	return &projectMatcher{roots: roots, key: pathutil.ClaudeProjectKey(roots[0]), cache: map[string]bool{}, rcache: map[string]string{}}
 }
 
 func (m *projectMatcher) inside(u Use) bool {
@@ -369,7 +360,7 @@ func (m *projectMatcher) inside(u Use) bool {
 	}
 	v := false
 	for _, r := range m.roots {
-		if within(cwd, r) || within(res, r) {
+		if pathutil.Within(cwd, r) || pathutil.Within(res, r) {
 			v = true
 		}
 	}

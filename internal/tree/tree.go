@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/R037/ayca/internal/discovery"
+	"github.com/R037/ayca/internal/pathutil"
 )
 
 // Kind of tree node.
@@ -160,7 +161,7 @@ func FindPath(roots []*Node, absPath string) string {
 			return false
 		}
 		p = filepath.Clean(p)
-		if p == want {
+		if pathutil.Equal(p, want) {
 			return true
 		}
 		r, ok := cache[p]
@@ -168,7 +169,7 @@ func FindPath(roots []*Node, absPath string) string {
 			r = evalOr(p)
 			cache[p] = r
 		}
-		return r == wantReal
+		return pathutil.Equal(r, wantReal)
 	}
 	itemMatch := func(it *discovery.Item) bool {
 		if eq(it.Path) || eq(it.Target) {

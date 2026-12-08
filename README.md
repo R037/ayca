@@ -463,6 +463,10 @@ were added without breaking it (`usage`, `usage_by_agent`, `usage_history` and
   `shadowed`, `not-loaded`, `unknown`), `reason` and `confidence`
   (`documented`, `version-dependent`, `runtime-dependent`).
 
+Paths in the JSON are absolute and native: `id`, `path`, `target`, `aliases`
+and `found[].path` use backslashes on Windows. Everything meant for display
+(`name`, and the paths inside `note` and `reason`) uses `/` on every OS.
+
 The repo includes a skill that uses it to audit your setup and suggest cuts:
 [`skills/prune-context`](skills/prune-context/SKILL.md).
 

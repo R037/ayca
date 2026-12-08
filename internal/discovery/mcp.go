@@ -1,6 +1,7 @@
 package discovery
 
 import (
+	"bytes"
 	"encoding/json"
 	"net/url"
 	"os"
@@ -67,6 +68,7 @@ func (c *collector) readJSON(path string) (map[string]any, bool) {
 		c.warn(path, err)
 		return nil, false
 	}
+	data = bytes.TrimPrefix(data, []byte("\xef\xbb\xbf")) // UTF-8 BOM (Windows editors)
 	var doc map[string]any
 	if err := json.Unmarshal(data, &doc); err != nil {
 		c.warn(path, err)

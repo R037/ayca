@@ -143,7 +143,7 @@ func TestCodexSkillSuffixFallback(t *testing.T) {
 		testfixture.CodexCommand(c1, "t1", "e2", "cat /opt/elsewhere/nothing/SKILL.md", nil, "out"),
 	)
 	res, rep := scan(t, f, usage.Options{})
-	if u := codexUsage(t, res, rep, p+"/.agents/skills/lint"); u.Calls != 1 || !u.Inferred {
+	if u := codexUsage(t, res, rep, filepath.Join(p, ".agents", "skills", "lint")); u.Calls != 1 || !u.Inferred {
 		t.Errorf("lint should match by suffix: %+v", u)
 	}
 
@@ -152,10 +152,10 @@ func TestCodexSkillSuffixFallback(t *testing.T) {
 	testfixture.WriteLines(t, f.CodexSessionPath("2026-12-01", "a"),
 		testfixture.CodexSessionMeta(c1, "sess-a", p, ""),
 		testfixture.CodexCommand(c1, "t1", "e1", "cat /opt/elsewhere/lint/SKILL.md", nil, "out"),
-		testfixture.CodexCommand(c1, "t1", "e3", "cat "+p+"/.agents/skills/lint/SKILL.md", nil, "out"),
+		testfixture.CodexCommand(c1, "t1", "e3", "cat "+filepath.Join(p, ".agents", "skills", "lint", "SKILL.md"), nil, "out"),
 	)
 	res, rep = scan(t, f, usage.Options{})
-	if u := codexUsage(t, res, rep, p+"/.agents/skills/lint"); u.Calls != 1 {
+	if u := codexUsage(t, res, rep, filepath.Join(p, ".agents", "skills", "lint")); u.Calls != 1 {
 		t.Errorf("full path still matches: %+v", u)
 	}
 	if u := codexUsage(t, res, rep, f.H(".codex/skills/lint")); u.Calls != 0 {

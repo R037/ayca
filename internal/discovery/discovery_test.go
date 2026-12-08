@@ -1,10 +1,12 @@
 package discovery
 
 import (
+	"encoding/json"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -20,9 +22,28 @@ type fixture struct {
 	proj string
 }
 
+// jsonEsc escapes s for use inside a JSON string (Windows paths contain
+// backslashes).
+func jsonEsc(s string) string {
+	b, _ := json.Marshal(s)
+	return string(b[1 : len(b)-1])
+}
+
+// tempDir is t.TempDir() with symlinks and Windows 8.3 short names resolved,
+// like the IDs and paths discovery reports (see testfixture.TempDir, which
+// this package cannot import).
+func tempDir(t *testing.T) string {
+	t.Helper()
+	dir := t.TempDir()
+	if r, err := filepath.EvalSymlinks(dir); err == nil {
+		dir = r
+	}
+	return dir
+}
+
 func newFixture(t *testing.T) *fixture {
 	t.Helper()
-	root := t.TempDir()
+	root := tempDir(t)
 	f := &fixture{t: t, root: root,
 		home: filepath.Join(root, "home"),
 		ws:   filepath.Join(root, "ws"),
@@ -130,7 +151,7 @@ func TestEnvProjectRootAndDirs(t *testing.T) {
 		t.Fatalf("ProjectDirs = %v, want %v", got, want)
 	}
 	anc := e.AncestorDirs()
-	if anc[0] != f.ws || anc[len(anc)-1] != "/" {
+	if anc[0] != f.ws || anc[len(anc)-1] != fsRoot(f.proj) {
 		t.Fatalf("AncestorDirs = %v", anc)
 	}
 
@@ -278,8 +299,8 @@ func TestClaudePluginSkillsAndMCP(t *testing.T) {
 	other := filepath.Join(f.home, ".claude", "plugins", "cache", "mkt", "other", "1.0.0")
 	f.write(filepath.Join(other, "skills", "elsewhere", "SKILL.md"), "# other project")
 	f.write(filepath.Join(f.home, ".claude", "plugins", "installed_plugins.json"), `{"version":2,"plugins":{
-		"helper@mkt":[{"scope":"user","installPath":"`+install+`"}],
-		"other@mkt":[{"scope":"project","projectPath":"/somewhere/else","installPath":"`+other+`"}]}}`)
+		"helper@mkt":[{"scope":"user","installPath":"`+jsonEsc(install)+`"}],
+		"other@mkt":[{"scope":"project","projectPath":"/somewhere/else","installPath":"`+jsonEsc(other)+`"}]}}`)
 	f.write(filepath.Join(f.home, ".claude", "settings.json"), `{"enabledPlugins":{"helper@mkt":false}}`)
 
 	res := f.discover(f.proj)
@@ -349,7 +370,7 @@ func TestMCPDiscovery(t *testing.T) {
 	f.write(filepath.Join(f.home, ".claude.json"), `{
 		"oauthAccount":{"emailAddress":"x@example.com"},
 		"mcpServers":{"linear":{"type":"http","url":"https://mcp.linear.app/sse","headers":{"Authorization":"Bearer abc"}}},
-		"projects":{"`+f.proj+`":{"mcpServers":{"local-db":{"command":"pg","args":["--password","s3cret"]}}},
+		"projects":{"`+jsonEsc(f.proj)+`":{"mcpServers":{"local-db":{"command":"pg","args":["--password","s3cret"]}}},
 		            "/other":{"mcpServers":{"not-mine":{"command":"x"}}}}}`)
 	f.write(filepath.Join(f.home, ".codex", "config.toml"), `
 model = "o3"
@@ -419,8 +440,8 @@ func TestMalformedAndUnreadableConfigAreWarnings(t *testing.T) {
 	res := f.discover(f.proj)
 	find(t, res, filepath.Join(f.proj, "CLAUDE.md"))
 	want := 3
-	if os.Geteuid() == 0 {
-		want = 2 // root can read the locked dir
+	if os.Geteuid() == 0 || runtime.GOOS == "windows" {
+		want = 2 // root can read the locked dir; chmod 0 does not lock a dir on Windows
 	}
 	if len(res.Warnings) != want {
 		t.Fatalf("warnings = %+v, want %d", res.Warnings, want)
@@ -462,6 +483,10 @@ func TestDiscoveryIsReadOnly(t *testing.T) {
 	f.write(filepath.Join(f.home, ".claude", "skills", "s", "SKILL.md"), "s")
 	f.write(filepath.Join(f.proj, ".cursor", "rules", "r.mdc"), "r")
 
+	// The first snapshot opens every file once: on Windows, directory-listing
+	// metadata of freshly written files can be stale until the file is
+	// opened, which would show up as a change.
+	snapshot(t, f.root)
 	before := snapshot(t, f.root)
 	time.Sleep(10 * time.Millisecond)
 	Discover(f.env(f.proj), nil)
@@ -477,14 +502,28 @@ func snapshot(t *testing.T, root string) map[string]string {
 		if err != nil {
 			return nil
 		}
-		fi, _ := d.Info()
 		data := ""
 		if d.Type().IsRegular() {
 			b, _ := os.ReadFile(p)
 			data = string(b)
 		}
+		fi, err := os.Lstat(p) // not d.Info(): that can be stale on Windows
+		if err != nil {
+			return nil
+		}
 		out[p] = fi.ModTime().String() + "|" + fi.Mode().String() + "|" + data
 		return nil
 	})
 	return out
+}
+
+// fsRoot is the top of the file system p lives on ("/" or `C:\`).
+func fsRoot(p string) string {
+	for {
+		parent := filepath.Dir(p)
+		if parent == p {
+			return p
+		}
+		p = parent
+	}
 }

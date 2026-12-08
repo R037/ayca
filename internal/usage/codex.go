@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/R037/ayca/internal/discovery"
+	"github.com/R037/ayca/internal/pathutil"
 )
 
 // Markers a Codex line must contain before it is decoded.
@@ -55,11 +56,15 @@ func newSkillMatcher(items []discovery.Item, home string) *skillMatcher {
 				continue
 			}
 			d = filepath.Clean(d)
-			p := d + "/SKILL.md"
+			p := filepath.Join(d, "SKILL.md")
+			// A command may name the file with either separator.
 			forms := []string{p}
+			if sl := filepath.ToSlash(p); sl != p {
+				forms = append(forms, sl)
+			}
 			if home != "" {
-				if rel, ok := strings.CutPrefix(p, strings.TrimSuffix(home, "/")+"/"); ok {
-					forms = append(forms, "~/"+rel)
+				if rel, ok := pathutil.Under(home, p); ok {
+					forms = append(forms, "~/"+filepath.ToSlash(rel))
 				}
 			}
 			for _, f := range forms {
@@ -103,11 +108,20 @@ func (m *skillMatcher) find(s string, rel bool) []string {
 	if len(ids) > 0 {
 		return ids
 	}
-	// Fallback: "/<folder>/SKILL.md" when exactly one skill has that folder name.
+	// Fallback: "/<folder>/SKILL.md" when exactly one skill has that folder
+	// name (a backslash works as the separator too).
 	if rel {
 		s = "/" + s
 	}
-	const tail = "/SKILL.md"
+	for _, tail := range []string{"/SKILL.md", `\SKILL.md`} {
+		m.findByFolder(s, tail, add)
+	}
+	return ids
+}
+
+// findByFolder calls add with the skills whose folder name precedes each
+// occurrence of tail in s.
+func (m *skillMatcher) findByFolder(s, tail string, add func([]string)) {
 	for off := 0; ; {
 		i := strings.Index(s[off:], tail)
 		if i < 0 {
@@ -123,7 +137,6 @@ func (m *skillMatcher) find(s string, rel bool) []string {
 			add(list)
 		}
 	}
-	return ids
 }
 
 // ---------------------------------------------------------------- decoding

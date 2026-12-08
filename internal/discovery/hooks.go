@@ -3,7 +3,11 @@ package discovery
 import (
 	"fmt"
 	"path/filepath"
+	"regexp"
+	"runtime"
 	"strings"
+
+	"github.com/R037/ayca/internal/pathutil"
 )
 
 // hooksFile adds the hooks configured under "hooks" in a JSON settings file
@@ -72,11 +76,11 @@ func (c *collector) hookSummary(hook map[string]any, pluginRoot string) string {
 	if cmd, ok := hook["command"].(string); ok && cmd != "" {
 		cmd = maskString(cmd, "command", false)
 		if pluginRoot != "" {
-			cmd = strings.ReplaceAll(cmd, pluginRoot, "<plugin>")
+			cmd = replacePathPrefix(cmd, pluginRoot, "<plugin>")
 		}
 		cmd = strings.ReplaceAll(cmd, "${CLAUDE_PLUGIN_ROOT}", "<plugin>")
 		if c.env.Home != "" {
-			cmd = strings.ReplaceAll(cmd, c.env.Home, "~")
+			cmd = replacePathPrefix(cmd, c.env.Home, "~")
 		}
 		return shorten(cmd, 48)
 	}
@@ -87,6 +91,24 @@ func (c *collector) hookSummary(hook map[string]any, pluginRoot string) string {
 		return t
 	}
 	return "hook"
+}
+
+// replacePathPrefix replaces the directory prefix wherever a path under it
+// appears in cmd, and writes the rest of that path with "/" (it is for
+// display). On Windows the match ignores case and accepts either separator.
+func replacePathPrefix(cmd, prefix, with string) string {
+	pat := regexp.QuoteMeta(prefix)
+	if runtime.GOOS == "windows" {
+		pat = "(?i)" + strings.ReplaceAll(pat, `\\`, `[\\/]`)
+	}
+	re, err := regexp.Compile(pat + `((?:[\\/][^\s'"|;&]*)?)`)
+	if err != nil {
+		return strings.ReplaceAll(cmd, prefix, with)
+	}
+	return re.ReplaceAllStringFunc(cmd, func(m string) string {
+		rest := re.FindStringSubmatch(m)[1]
+		return with + filepath.ToSlash(rest)
+	})
 }
 
 // hookEventNote explains what a hook event means for the agent's context.
@@ -122,8 +144,8 @@ func (c *collector) hookScripts(command, baseDir, pluginRoot string, scope Scope
 			"${HOME}", e.Home, "$HOME", e.Home,
 		)
 		tok = r.Replace(tok)
-		if strings.HasPrefix(tok, "~/") {
-			tok = filepath.Join(e.Home, tok[2:])
+		if strings.HasPrefix(tok, "~/") || (runtime.GOOS == "windows" && strings.HasPrefix(tok, `~\`)) {
+			tok = filepath.Join(e.Home, pathutil.FromRef(tok[2:]))
 		}
 		return tok
 	}
@@ -150,14 +172,15 @@ func (c *collector) hookScripts(command, baseDir, pluginRoot string, scope Scope
 		switch {
 		case filepath.IsAbs(t):
 			p = t
-		case strings.HasPrefix(t, "./") || strings.HasPrefix(t, "../"):
-			p = filepath.Join(baseDir, t)
+		case isRelativeRef(t):
+			rel := pathutil.FromRef(t)
+			p = filepath.Join(baseDir, rel)
 			// Claude Code runs hooks from the project directory.
 			if !fileExists(p) && e.ProjectRoot != "" {
-				p = filepath.Join(e.ProjectRoot, t)
+				p = filepath.Join(e.ProjectRoot, rel)
 			}
-		case !strings.HasPrefix(t, "-") && strings.Contains(t, "/") && e.ProjectRoot != "" && fileExists(filepath.Join(e.ProjectRoot, t)):
-			p = filepath.Join(e.ProjectRoot, t)
+		case !strings.HasPrefix(t, "-") && hasSeparator(t) && e.ProjectRoot != "" && fileExists(filepath.Join(e.ProjectRoot, pathutil.FromRef(t))):
+			p = filepath.Join(e.ProjectRoot, pathutil.FromRef(t))
 		default:
 			continue
 		}
@@ -167,7 +190,7 @@ func (c *collector) hookScripts(command, baseDir, pluginRoot string, scope Scope
 	}
 	// Bare arguments that name a file next to a referenced script.
 	for _, tok := range tokens {
-		if strings.ContainsAny(tok, "/$=") || strings.HasPrefix(tok, "-") {
+		if hasSeparator(tok) || strings.ContainsAny(tok, "$=") || strings.HasPrefix(tok, "-") {
 			continue
 		}
 		for _, d := range scriptDirs {
@@ -175,6 +198,24 @@ func (c *collector) hookScripts(command, baseDir, pluginRoot string, scope Scope
 		}
 	}
 	return out
+}
+
+// hasSeparator reports whether t contains a path separator. References are
+// written with "/"; on Windows a backslash counts too.
+func hasSeparator(t string) bool {
+	if runtime.GOOS == "windows" {
+		return strings.ContainsAny(t, `/\`)
+	}
+	return strings.Contains(t, "/")
+}
+
+// isRelativeRef reports whether t starts with ./ or ../ (or .\ and ..\ on
+// Windows).
+func isRelativeRef(t string) bool {
+	if strings.HasPrefix(t, "./") || strings.HasPrefix(t, "../") {
+		return true
+	}
+	return runtime.GOOS == "windows" && (strings.HasPrefix(t, `.\`) || strings.HasPrefix(t, `..\`))
 }
 
 // shellFields splits a command line on whitespace, honouring single and

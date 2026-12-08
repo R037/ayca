@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -47,6 +48,7 @@ func usageSetup(t *testing.T) *testfixture.Fixture {
 	t.Helper()
 	f := testfixture.New(t)
 	t.Setenv("HOME", f.Home)
+	t.Setenv("USERPROFILE", f.Home) // os.UserHomeDir on Windows
 	t.Setenv("CLAUDE_CONFIG_DIR", "")
 	t.Setenv("CODEX_HOME", "")
 	p := f.Project
@@ -281,8 +283,8 @@ func TestJSONUsage(t *testing.T) {
 
 func TestNoUsage(t *testing.T) {
 	f := usageSetup(t)
-	if os.Geteuid() == 0 {
-		t.Skip("file permissions don't apply to root")
+	if os.Geteuid() == 0 || runtime.GOOS == "windows" {
+		t.Skip("file permissions don't apply to root, and chmod cannot make a file unreadable on Windows")
 	}
 	// The transcript can't be opened. With the scan on that is a warning; with
 	// --no-usage nothing may even try to open it.

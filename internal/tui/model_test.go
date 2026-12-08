@@ -11,6 +11,7 @@ import (
 
 	"github.com/R037/ayca/internal/discovery"
 	"github.com/R037/ayca/internal/preview"
+	"github.com/R037/ayca/internal/testfixture"
 )
 
 // setup builds a tiny project and opens it in the Inventory view (the
@@ -19,7 +20,7 @@ func setup(t *testing.T) Model { return setupSize(t, 100, 30) }
 
 func setupSize(t *testing.T, w, h int) Model {
 	t.Helper()
-	root := t.TempDir()
+	root := testfixture.TempDir(t)
 	home := filepath.Join(root, "home")
 	proj := filepath.Join(root, "proj")
 	for p, s := range map[string]string{

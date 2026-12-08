@@ -15,6 +15,7 @@ func TestSplit(t *testing.T) {
 		{"none", "# Title\ntext", "", "# Title\ntext", false},
 		{"basic", "---\na: 1\n---\nbody\n", "a: 1", "body\n", true},
 		{"crlf", "---\r\na: 1\r\n---\r\nbody\r\n", "a: 1", "body\n", true},
+		{"bom and crlf", "\ufeff---\r\na: 1\r\n---\r\nbody\r\n", "a: 1", "body\n", true},
 		{"empty block", "---\n---\nbody", "", "body", true},
 		{"no body", "---\na: 1\n---", "a: 1", "", true},
 		{"unterminated", "---\na: 1\nbody", "", "---\na: 1\nbody", false},
@@ -93,5 +94,16 @@ func TestReadFile(t *testing.T) {
 	}
 	if f, body := ReadFile(filepath.Join(dir, "missing")); f != nil || body != "" {
 		t.Error("missing file")
+	}
+}
+
+func TestParseCRLF(t *testing.T) {
+	fm, _, ok := Split("---\r\nname: pdf\r\ndescription: Extract text\r\ntools: [Read, Grep]\r\n---\r\nbody\r\n")
+	if !ok {
+		t.Fatal("no front matter")
+	}
+	m := Map(Parse(fm))
+	if m["name"] != "pdf" || m["description"] != "Extract text" {
+		t.Errorf("CRLF values kept a carriage return: %q", m)
 	}
 }

@@ -97,7 +97,7 @@ func TestExplainFixture(t *testing.T) {
 	})
 	t.Run("skill script", func(t *testing.T) {
 		sk := h(".claude/skills/frontend-design")
-		c := chainWhere(res.Items, func(c []*discovery.Item) bool { return c[len(c)-1].Path == sk+"/scripts/validate.sh" })
+		c := chainWhere(res.Items, func(c []*discovery.Item) bool { return c[len(c)-1].Path == filepath.Join(sk, "scripts", "validate.sh") })
 		e := ex(c, "claude")
 		if e.Kind != "Skill script" {
 			t.Errorf("kind = %q", e.Kind)
@@ -107,7 +107,9 @@ func TestExplainFixture(t *testing.T) {
 	})
 	t.Run("skill supporting file", func(t *testing.T) {
 		sk := h(".claude/skills/frontend-design")
-		c := chainWhere(res.Items, func(c []*discovery.Item) bool { return c[len(c)-1].Path == sk+"/references/patterns.md" })
+		c := chainWhere(res.Items, func(c []*discovery.Item) bool {
+			return c[len(c)-1].Path == filepath.Join(sk, "references", "patterns.md")
+		})
 		e := ex(c, "claude")
 		if e.Kind != "Skill supporting file" {
 			t.Errorf("kind = %q", e.Kind)

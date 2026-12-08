@@ -2,6 +2,7 @@ package discovery_test
 
 import (
 	"encoding/json"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -117,7 +118,7 @@ func TestFixtureFindings(t *testing.T) {
 		if !find(t, res, f.P("CLAUDE.local.md")).HasMechanism("claude", discovery.MechLocalInstructions) {
 			t.Error("local-instructions")
 		}
-		if !find(t, res, f.ManagedDir+"/CLAUDE.md").HasMechanism("claude", discovery.MechManagedInstructions) {
+		if !find(t, res, filepath.Join(f.ManagedDir, "CLAUDE.md")).HasMechanism("claude", discovery.MechManagedInstructions) {
 			t.Error("managed-instructions")
 		}
 		if !find(t, res, f.P(".cursor/rules")).HasMechanism("cursor", discovery.MechProjectRules) {
@@ -137,7 +138,7 @@ func TestFixtureFindings(t *testing.T) {
 		}
 	})
 	t.Run("ancestor", func(t *testing.T) {
-		it := find(t, res, f.Workspace+"/CLAUDE.md")
+		it := find(t, res, filepath.Join(f.Workspace, "CLAUDE.md"))
 		if it.Scope != discovery.ScopeAncestor || !it.HasMechanism("claude", discovery.MechDirInstructions) {
 			t.Errorf("%+v", it)
 		}

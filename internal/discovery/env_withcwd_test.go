@@ -7,7 +7,7 @@ import (
 )
 
 func TestEnvWithCwd(t *testing.T) {
-	root := t.TempDir()
+	root := tempDir(t)
 	proj := filepath.Join(root, "proj")
 	os.MkdirAll(filepath.Join(proj, ".git"), 0o755)
 	os.MkdirAll(filepath.Join(proj, "sub"), 0o755)
@@ -18,7 +18,7 @@ func TestEnvWithCwd(t *testing.T) {
 	env := NewEnvWith(proj, root, func(string) string { return "" })
 	env.ManagedDir = filepath.Join(root, "managed")
 
-	sub := env.WithCwd(proj + "/sub/")
+	sub := env.WithCwd(filepath.Join(proj, "sub") + string(filepath.Separator))
 	if sub.Cwd != filepath.Join(proj, "sub") || sub.ProjectRoot != proj {
 		t.Errorf("inside root: %+v", sub)
 	}

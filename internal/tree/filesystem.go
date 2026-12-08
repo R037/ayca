@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/R037/ayca/internal/discovery"
+	"github.com/R037/ayca/internal/pathutil"
 )
 
 // fsTrie is a directory trie holding what lives at each physical path.
@@ -22,21 +23,44 @@ func newTrie(name, path string) *fsTrie {
 	return &fsTrie{name: name, path: path, children: map[string]*fsTrie{}}
 }
 
+// at returns the node for p, creating the nodes on the way. root is the
+// directory the trie starts at; "" means the top of the file system, where a
+// Windows path starts with its volume ("C:") as the first segment.
 func (t *fsTrie) at(root, p string) *fsTrie {
-	rel, err := filepath.Rel(root, p)
-	if err != nil || rel == "." {
-		return t
+	var segs []string
+	vol := ""
+	if root == "" {
+		vol = filepath.VolumeName(p)
+		segs = splitSegments(p[len(vol):])
+		if vol != "" {
+			segs = append([]string{vol}, segs...)
+		}
+	} else {
+		rel, ok := pathutil.Under(root, p)
+		if !ok {
+			return t
+		}
+		segs = splitSegments(rel)
 	}
 	cur := t
-	for _, seg := range strings.Split(rel, string(filepath.Separator)) {
+	for i, seg := range segs {
 		next := cur.children[seg]
 		if next == nil {
-			next = newTrie(seg, filepath.Join(cur.path, seg))
+			path := filepath.Join(cur.path, seg)
+			if vol != "" && i == 0 {
+				path = vol + string(filepath.Separator)
+			}
+			next = newTrie(seg, path)
 			cur.children[seg] = next
 		}
 		cur = next
 	}
 	return cur
+}
+
+// splitSegments splits a path into its non-empty components.
+func splitSegments(p string) []string {
+	return strings.FieldsFunc(p, func(r rune) bool { return r == filepath.Separator || r == '/' })
 }
 
 type fsRoot struct {
@@ -49,30 +73,28 @@ type fsRoot struct {
 // physical location. Node IDs are prefixed "fs:".
 func BuildFilesystem(items []discovery.Item, env discovery.Env) []*Node {
 	mk := func(key, label, help, dir string) *fsRoot {
-		return &fsRoot{key: key, label: label, help: help, dir: dir, trie: newTrie("", dir)}
+		top := dir
+		if top == "" {
+			top = string(filepath.Separator)
+		}
+		return &fsRoot{key: key, label: label, help: help, dir: dir, trie: newTrie("", top)}
 	}
 	project := mk("project", "Project — "+env.Tilde(env.ProjectRoot), "The project directory and everything inside it.", env.ProjectRoot)
-	parents := mk("parents", "Parent directories", "Directories above the project root.", "/")
+	parents := mk("parents", "Parent directories", "Directories above the project root.", "")
 	home := mk("home", "Home — ~", "Your home directory: user-level configuration of every agent.", env.Home)
 	system := mk("system", "System — "+env.Tilde(env.ManagedDir), "Machine-wide managed policy.", env.ManagedDir)
-	other := mk("other", "Elsewhere", "Other locations on disk.", "/")
+	other := mk("other", "Elsewhere", "Other locations on disk.", "")
 
-	inDir := func(dir, p string) bool {
-		if dir == "" {
-			return false
-		}
-		rel, err := filepath.Rel(dir, p)
-		return err == nil && rel != ".." && !strings.HasPrefix(rel, "../")
-	}
+	inDir := pathutil.Within
 	classify := func(p string, sc discovery.Scope) *fsRoot {
 		switch {
-		case inDir(env.ProjectRoot, p):
+		case inDir(p, env.ProjectRoot):
 			return project
 		case sc == discovery.ScopeAncestor:
 			return parents
-		case inDir(env.Home, p):
+		case inDir(p, env.Home):
 			return home
-		case inDir(env.ManagedDir, p):
+		case inDir(p, env.ManagedDir):
 			return system
 		}
 		return other

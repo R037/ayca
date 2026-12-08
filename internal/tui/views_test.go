@@ -190,7 +190,7 @@ func TestAgentCycle(t *testing.T) {
 	}
 	m = expandAll(m)
 	m = selectNode(t, m, itemNamed("pdf"))
-	if n := m.selected(); !strings.Contains(n.Item.Path, ".cursor/skills/pdf") {
+	if n := m.selected(); !strings.Contains(filepath.ToSlash(n.Item.Path), ".cursor/skills/pdf") {
 		t.Errorf("cursor's pdf skill should be its own copy, got %s", n.Item.Path)
 	}
 	m = key(m, "a")
@@ -228,7 +228,7 @@ func TestWorkingDirectoryPicker(t *testing.T) {
 		}
 	}
 	m = key(m, "enter")
-	if m.picker != nil || m.wd != m.base.Env.ProjectRoot+"/services/api" {
+	if m.picker != nil || m.wd != filepath.Join(m.base.Env.ProjectRoot, "services", "api") {
 		t.Fatalf("wd = %s picker=%v", m.wd, m.picker != nil)
 	}
 	if !strings.Contains(text(m), "Working dir: services/api (d)") {
@@ -342,7 +342,7 @@ func openSkillMD(t *testing.T, m Model) Model {
 	m = key(m, "1")
 	m = expandAll(m)
 	m = selectNode(t, m, func(n *tree.Node) bool {
-		return n.Item != nil && strings.HasSuffix(n.Item.Path, "/.claude/skills/frontend-design/SKILL.md") && !strings.Contains(n.Item.Path, "assets")
+		return n.Item != nil && strings.HasSuffix(filepath.ToSlash(n.Item.Path), "/.claude/skills/frontend-design/SKILL.md") && !strings.Contains(n.Item.Path, "assets")
 	})
 	return key(m, "enter")
 }
@@ -656,7 +656,7 @@ func TestFollowLinkLandsOnDirectNode(t *testing.T) {
 	m = selectLink(t, m, "references/accessibility.md")
 	m = key(m, "enter")
 	n := m.selected()
-	if n == nil || n.Item == nil || !strings.HasSuffix(n.Item.Path, "/.claude/skills/frontend-design/references/accessibility.md") {
+	if n == nil || n.Item == nil || !strings.HasSuffix(filepath.ToSlash(n.Item.Path), "/.claude/skills/frontend-design/references/accessibility.md") {
 		t.Fatalf("cursor = %+v", n)
 	}
 	if !strings.Contains(text(m), "frontend-design › references › accessibility.md") {
@@ -669,7 +669,7 @@ func TestCycleNodeRendersAsLeaf(t *testing.T) {
 	m = key(m, "1")
 	m = expandAll(m)
 	m = selectNode(t, m, func(n *tree.Node) bool {
-		return n.Item != nil && strings.HasSuffix(n.Item.Path, "frontend-design/assets/loop")
+		return n.Item != nil && strings.HasSuffix(filepath.ToSlash(n.Item.Path), "frontend-design/assets/loop")
 	})
 	out := text(m)
 	if strings.Contains(out, "loop/assets") {

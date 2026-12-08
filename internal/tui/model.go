@@ -19,6 +19,7 @@ import (
 	"github.com/R037/ayca/internal/discovery"
 	"github.com/R037/ayca/internal/effective"
 	"github.com/R037/ayca/internal/explain"
+	"github.com/R037/ayca/internal/pathutil"
 	"github.com/R037/ayca/internal/preview"
 	"github.com/R037/ayca/internal/tree"
 	"github.com/R037/ayca/internal/usage"
@@ -132,7 +133,7 @@ func New(res discovery.Result, agents []string, windows map[string]int, renderer
 		base:      res,
 		at:        res,
 		wd:        res.Env.Cwd,
-		fullReady: res.Env.Cwd == res.Env.ProjectRoot,
+		fullReady: pathutil.Equal(res.Env.Cwd, res.Env.ProjectRoot),
 		refIdx:    -1,
 		matchIdx:  -1,
 		contents:  map[string]preview.Content{},
@@ -223,7 +224,7 @@ func (m Model) rescan() tea.Cmd {
 	return func() tea.Msg {
 		base := discovery.Discover(env, agents)
 		full, at := base, base
-		if env.Cwd != env.ProjectRoot {
+		if !pathutil.Equal(env.Cwd, env.ProjectRoot) {
 			full = discovery.Discover(env.WithCwd(env.ProjectRoot), agents)
 		}
 		if wd != env.Cwd {

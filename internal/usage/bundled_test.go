@@ -51,7 +51,7 @@ func TestSyncedSkillQualifiedNameMatchesExactly(t *testing.T) {
 		asst(t1, "s1", p, "u1", skill("a1", "anthropic-skills:pdf"), skill("a2", "inv:inv")))
 	res, rep := scan(t, f, usage.Options{})
 
-	synced := usageOf(t, res, rep, b+"/pdf")
+	synced := usageOf(t, res, rep, filepath.Join(b, "pdf"))
 	if synced.Calls != 1 || synced.Ambiguous {
 		t.Errorf("synced pdf: %+v", synced)
 	}
@@ -59,7 +59,7 @@ func TestSyncedSkillQualifiedNameMatchesExactly(t *testing.T) {
 	if u := usageOf(t, res, rep, f.H(".claude/skills/pdf")); u.Calls != 0 {
 		t.Errorf("user pdf: %+v", u)
 	}
-	if u := usageOf(t, res, rep, b+"/inv"); u.Calls != 1 || u.Ambiguous {
+	if u := usageOf(t, res, rep, filepath.Join(b, "inv")); u.Calls != 1 || u.Ambiguous {
 		t.Errorf("inv: %+v", u)
 	}
 	if len(unmatchedNames(rep)) != 0 {

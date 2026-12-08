@@ -13,6 +13,7 @@ import (
 
 	"github.com/R037/ayca/internal/discovery"
 	fmatter "github.com/R037/ayca/internal/frontmatter"
+	"github.com/R037/ayca/internal/pathutil"
 )
 
 // RulesBasis names the versions and sources the loading rules are based on.
@@ -234,7 +235,7 @@ func agentName(a string) string {
 func displayPath(env discovery.Env, p string) string {
 	if env.ProjectRoot != "" {
 		if rel, ok := under(env.ProjectRoot, p); ok {
-			return rel
+			return filepath.ToSlash(rel)
 		}
 	}
 	return env.Tilde(p)
@@ -242,19 +243,13 @@ func displayPath(env discovery.Env, p string) string {
 
 // relDir renders dir relative to the project root ("the project root" for the root).
 func relDir(env discovery.Env, dir string) string {
-	if dir == env.ProjectRoot {
+	if pathutil.Equal(dir, env.ProjectRoot) {
 		return "the project root"
 	}
 	return displayPath(env, dir) + "/"
 }
 
-func under(dir, p string) (string, bool) {
-	rel, err := filepath.Rel(dir, p)
-	if err != nil || rel == "." || rel == ".." || strings.HasPrefix(rel, "../") {
-		return "", false
-	}
-	return rel, true
-}
+func under(dir, p string) (string, bool) { return pathutil.Under(dir, p) }
 
 // nestedDir is the directory a nested item applies to: the directory
 // holding the file, or the directory holding .cursor/rules.
@@ -344,12 +339,16 @@ func isScript(it *discovery.Item) bool {
 	case ".sh", ".bash", ".zsh", ".py", ".rb", ".js", ".mjs", ".ts", ".pl", ".ps1":
 		return true
 	}
-	for p := filepath.Dir(it.Path); p != "/" && p != "."; p = filepath.Dir(p) {
+	for p := filepath.Dir(it.Path); ; {
 		if filepath.Base(p) == "scripts" {
 			return true
 		}
+		next, ok := pathutil.Parent(p)
+		if !ok {
+			return false
+		}
+		p = next
 	}
-	return false
 }
 
 func skillLoad(chain []*discovery.Item, agent string) Load {

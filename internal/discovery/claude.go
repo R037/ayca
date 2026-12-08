@@ -4,9 +4,10 @@ import (
 	fmatter "github.com/R037/ayca/internal/frontmatter"
 	"os"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strings"
+
+	"github.com/R037/ayca/internal/pathutil"
 )
 
 func discoverClaude(c *collector) {
@@ -101,8 +102,8 @@ func discoverClaude(c *collector) {
 		c.via(MechUserMCP, func() { c.mcpServers(e.ClaudeJSON, servers, ScopeGlobal, "user scope", AgentClaude) })
 	}
 	if projects, ok := doc["projects"].(map[string]any); ok {
-		for _, key := range uniqueDirs(e.ProjectRoot, e.Cwd) {
-			p, _ := projects[key].(map[string]any)
+		for _, dir := range uniqueDirs(e.ProjectRoot, e.Cwd) {
+			p := projectEntry(projects, dir)
 			if servers, ok := p["mcpServers"].(map[string]any); ok {
 				c.via(MechLocalMCP, func() {
 					c.mcpServers(e.ClaudeJSON, servers, ScopeProject,
@@ -114,6 +115,22 @@ func discoverClaude(c *collector) {
 
 	applySkillOverrides(c, settings)
 	claudeRuntime(c, settings, doc)
+}
+
+// projectEntry finds dir in the "projects" map of ~/.claude.json. Claude Code
+// keys it by path; on Windows those keys use forward slashes (C:/Users/me/p)
+// and may differ in case, so keys are compared as cleaned, native paths.
+func projectEntry(projects map[string]any, dir string) map[string]any {
+	if p, ok := projects[dir].(map[string]any); ok {
+		return p
+	}
+	for k, v := range projects {
+		if pathutil.Equal(k, dir) {
+			p, _ := v.(map[string]any)
+			return p
+		}
+	}
+	return nil
 }
 
 // ---------------------------------------------------------------- settings
@@ -279,18 +296,11 @@ func applySkillOverrides(c *collector, s claudeSettings) {
 
 // ---------------------------------------------------------------- memory
 
-var nonAlnum = regexp.MustCompile(`[^A-Za-z0-9]`)
-
-// claudeProjectKey is how Claude Code names per-project folders under
-// ~/.claude/projects: the absolute path with every non-alphanumeric
-// character replaced by "-".
-func claudeProjectKey(dir string) string { return nonAlnum.ReplaceAllString(dir, "-") }
-
 // autoMemory adds Claude Code's auto memory for this project.
 func (c *collector) autoMemory() {
 	e := c.env
 	for _, d := range uniqueDirs(e.ProjectRoot, e.Cwd) {
-		dir := filepath.Join(e.ClaudeDir, "projects", claudeProjectKey(d), "memory")
+		dir := filepath.Join(e.ClaudeDir, "projects", pathutil.ClaudeProjectKey(d), "memory")
 		fi, ok := c.stat(dir)
 		if !ok || !fi.IsDir() {
 			continue
@@ -337,7 +347,7 @@ func claudePlugins(c *collector, settings claudeSettings) {
 			scope := ScopeGlobal
 			if s, _ := inst["scope"].(string); s == "project" || s == "local" {
 				pp, _ := inst["projectPath"].(string)
-				if pp != e.ProjectRoot && pp != e.Cwd {
+				if pp == "" || (!pathutil.Equal(pp, e.ProjectRoot) && !pathutil.Equal(pp, e.Cwd)) {
 					continue // installed for a different project
 				}
 				scope = ScopeProject

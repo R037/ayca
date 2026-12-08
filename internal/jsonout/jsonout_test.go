@@ -10,6 +10,7 @@ import (
 
 	"github.com/R037/ayca/internal/budget"
 	"github.com/R037/ayca/internal/discovery"
+	"github.com/R037/ayca/internal/testfixture"
 )
 
 func write(t *testing.T, p, content string) {
@@ -24,7 +25,7 @@ func write(t *testing.T, p, content string) {
 
 func fixture(t *testing.T) (discovery.Result, budget.Report, string) {
 	t.Helper()
-	root := t.TempDir()
+	root := testfixture.TempDir(t)
 	home, proj := filepath.Join(root, "home"), filepath.Join(root, "proj")
 	for _, d := range []string{filepath.Join(proj, ".git"), home} {
 		if err := os.MkdirAll(d, 0o755); err != nil {
@@ -129,7 +130,7 @@ func TestStartupAndSize(t *testing.T) {
 }
 
 func TestDirNoSize(t *testing.T) {
-	it := discovery.Item{ID: "d", Path: t.TempDir(), IsDir: true}
+	it := discovery.Item{ID: "d", Path: testfixture.TempDir(t), IsDir: true}
 	out := buildItem(&it, nil)
 	if out.SizeBytes != 0 || out.TokensEst != 0 {
 		t.Errorf("dir sized: %+v", out)

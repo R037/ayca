@@ -5,7 +5,10 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strings"
+
+	"github.com/R037/ayca/internal/pathutil"
 )
 
 // RefKind says how a reference was written.
@@ -59,6 +62,15 @@ type RefOptions struct {
 	Allowed func(abs string) bool // may an existing target be opened? nil = yes
 }
 
+// seps is the set of path separators accepted in references: "/" everywhere,
+// plus a backslash on Windows.
+var seps = func() string {
+	if runtime.GOOS == "windows" {
+		return `/\\`
+	}
+	return `/`
+}()
+
 var (
 	reInlineLink = regexp.MustCompile(`!?\[[^\]\n]*\]\(\s*(<[^>\n]*>|[^)\s]*)(?:\s+(?:"[^"]*"|'[^']*'))?\s*\)`)
 	reRefDef     = regexp.MustCompile(`^\s{0,3}\[[^\]\n]+\]:\s*(<[^>]*>|\S+)`)
@@ -66,8 +78,8 @@ var (
 	reBareURL    = regexp.MustCompile(`(?:https?|ftp)://[^\s)>\]` + "`" + `]+`)
 	reScheme     = regexp.MustCompile(`^([A-Za-z][A-Za-z0-9+.\-]*):`)
 	reInlineCode = regexp.MustCompile("`[^`\n]*`")
-	reImport     = regexp.MustCompile(`(?:^|[\s(\[])@((?:~/|/|\.{1,2}/)?[A-Za-z0-9_.\-/~]+)`)
-	rePathTok    = regexp.MustCompile(`[A-Za-z0-9_.\-+%~/]+`)
+	reImport     = regexp.MustCompile(`(?:^|[\s(\[])@((?:~[` + seps + `]|[` + seps + `]|\.{1,2}[` + seps + `])?[A-Za-z0-9_.\-` + seps + `~]+)`)
+	rePathTok    = regexp.MustCompile(`[A-Za-z0-9_.\-+%~` + seps + `]+`)
 	reExt        = regexp.MustCompile(`\.[A-Za-z0-9]{1,8}$`)
 	reLetter     = regexp.MustCompile(`[A-Za-z]`)
 	reInstr      = regexp.MustCompile(`(?i)^(claude|agents|gemini)(\.local)?\.md$`)
@@ -153,7 +165,7 @@ func References(c Content, opt RefOptions) []Ref {
 			if tok == "" {
 				continue
 			}
-			add("@"+tok, tok, RefImport, n, !instr || !(strings.Contains(tok, "/") || reExt.MatchString(tok)))
+			add("@"+tok, tok, RefImport, n, !instr || !(strings.ContainsAny(tok, seps) || reExt.MatchString(tok)))
 		}
 
 		for _, tok := range pathTokens(rest) {
@@ -202,7 +214,7 @@ func pathTokens(s string) []string {
 			continue
 		}
 		ext := tok[strings.LastIndexByte(tok, '.')+1:]
-		if !reLetter.MatchString(ext) || strings.HasSuffix(tok, "/") {
+		if !reLetter.MatchString(ext) || strings.HasSuffix(tok, "/") || strings.HasSuffix(tok, `\`) {
 			continue
 		}
 		out = append(out, tok)
@@ -213,7 +225,7 @@ func pathTokens(s string) []string {
 // pathLike reports whether tok clearly looks like a path (so a missing
 // target is worth showing) rather than a bare file name.
 func pathLike(tok string) bool {
-	return strings.Contains(tok, "/")
+	return strings.ContainsAny(tok, seps)
 }
 
 // resolve turns raw into an absolute target and status. ok=false means the
@@ -242,15 +254,15 @@ func resolve(raw, dir string, opt RefOptions, link bool) (target string, st RefS
 		return "", 0, false
 	}
 	switch {
-	case raw == "~" || strings.HasPrefix(raw, "~/"):
+	case raw == "~" || strings.HasPrefix(raw, "~/") || (seps != "/" && strings.HasPrefix(raw, `~\`)):
 		if opt.Home == "" {
 			return "", 0, false
 		}
-		raw = filepath.Join(opt.Home, raw[1:])
+		raw = filepath.Join(opt.Home, pathutil.FromRef(raw[1:]))
 	case strings.HasPrefix(raw, "~"):
 		return "", 0, false
 	case !filepath.IsAbs(raw):
-		raw = filepath.Join(dir, raw)
+		raw = filepath.Join(dir, pathutil.FromRef(raw))
 	}
 	target = filepath.Clean(raw)
 	fi, err := os.Stat(target)
