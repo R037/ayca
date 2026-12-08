@@ -223,7 +223,7 @@ func TestWorkingDirectoryPicker(t *testing.T) {
 		}
 	}
 	for i, d := range m.picker.dirs {
-		if strings.HasSuffix(d, "services/api") {
+		if strings.HasSuffix(filepath.ToSlash(d), "services/api") {
 			m.picker.cur = i
 		}
 	}
