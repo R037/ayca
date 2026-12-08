@@ -16,7 +16,7 @@ main() {
     Linux) os=linux ;;
     Darwin) os=darwin ;;
     *)
-      echo "AYCA has prebuilt binaries for macOS and Linux. On other systems, build it from source: https://github.com/R037/ayca#build-it-yourself" >&2
+      echo "This script supports macOS and Linux. On Windows, use the PowerShell instructions at https://ayca.roelnuyts.com/#install, or build from source: https://github.com/R037/ayca#build-it-yourself" >&2
       exit 1
       ;;
   esac

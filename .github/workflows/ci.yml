@@ -7,9 +7,6 @@ on:
 
 jobs:
   test:
-    # Windows support isn't done yet (path handling assumes Unix), so its
-    # result doesn't block merging.
-    continue-on-error: ${{ matrix.os == 'windows-latest' }}
     strategy:
       fail-fast: false
       matrix:
@@ -21,6 +18,15 @@ jobs:
         with:
           go-version-file: go.mod
       - run: go test ./...
+      - name: Smoke test
+        shell: bash
+        run: |
+          set -euo pipefail
+          go build -o ayca-smoke${{ runner.os == 'Windows' && '.exe' || '' }} ./cmd/ayca
+          PY=$(command -v python3 || command -v python)
+          ./ayca-smoke --version
+          ./ayca-smoke --list --no-usage
+          ./ayca-smoke --json --no-usage | "$PY" -c 'import json,sys; json.load(sys.stdin)'
 
   lint:
     runs-on: ubuntu-latest
