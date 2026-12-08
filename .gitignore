@@ -2,3 +2,4 @@ bin/
 website/node_modules/
 website/.wrangler/
 website/.dev.vars
+dist/

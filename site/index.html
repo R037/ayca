@@ -87,12 +87,14 @@ section{padding:var(--s24) 0}
 
 /* hero */
 .hero{padding:var(--s16) 0 var(--s24)}
-.hero .wrap{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:var(--s8);align-items:center}
+.hero .wrap{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:var(--s8);align-items:center}
 .hero-l{display:flex;flex-direction:column;gap:var(--s6);min-width:0}
 .hero h1 .cur{margin-left:2px}
 .lead{font-size:var(--t4);color:var(--fg-muted)}
 .hero-t pre{font-size:11px;line-height:1.55}
-.hero-l .cmd,.hero-l .cmd code{font-size:13px}
+.hero-l .cmd,.hero-l .cmd code{font-size:12px}
+.hero-l .cmd{gap:var(--s2);padding-left:var(--s3)}
+.hero-l .copy{padding:0 var(--s2)}
 #usage .term pre{font-size:11.5px}
 .fine{font:var(--t1) var(--mono);color:var(--fg-faint)}
 
@@ -148,6 +150,23 @@ td.sv{color:var(--amber);text-align:right}
 .step h3 span{color:var(--amber);margin-right:var(--s2)}
 .step .cmd+.cmd{margin-top:var(--s2)}
 .note{font-size:var(--t2);color:var(--fg-muted);margin:var(--s3) 0}
+.step h4{font:600 var(--t2) var(--mono);color:var(--fg-muted);margin:var(--s8) 0 var(--s3)}
+.dl{display:grid;grid-template-columns:repeat(3,1fr);gap:var(--s4)}
+.dl .card{padding:var(--s4);display:flex;flex-direction:column;gap:var(--s3);position:relative}
+.dl .os{font:700 var(--t3) var(--mono);display:flex;align-items:center;justify-content:space-between;gap:var(--s2)}
+.dl .btns{gap:var(--s2)}
+.dl .btn{height:32px;padding:0 var(--s3);font-size:var(--t1)}
+.dl .card .chip{display:none}
+.dl .card.is-yours{border-color:var(--amber)}
+.dl .card.is-yours .chip{display:inline-block}
+.small{font:var(--t1)/1.6 var(--mono);color:var(--fg-faint);margin-top:var(--s3);max-width:none}
+details.card{margin-top:var(--s4);padding:0}
+details.card summary{font:700 var(--t3) var(--mono);padding:var(--s4) var(--s6);cursor:pointer;list-style:none;display:flex;align-items:center;gap:var(--s2)}
+details.card summary::-webkit-details-marker{display:none}
+details.card summary::before{content:"▸";color:var(--amber);display:inline-block;transition:transform .15s}
+details.card[open] summary::before{transform:rotate(90deg)}
+details.card .inner{padding:0 var(--s6) var(--s6)}
+details.card .cmd+.cmd{margin-top:var(--s2)}
 .block{position:relative;background:var(--ink-1);border:1px solid var(--line-strong);border-radius:var(--r-md)}
 .block pre{margin:0;padding:var(--s4);padding-right:90px;overflow-x:auto;font:var(--t2)/1.7 var(--mono)}
 .block .copy{position:absolute;top:var(--s2);right:var(--s2)}
@@ -156,6 +175,9 @@ footer{border-top:1px solid var(--line);padding:var(--s8) 0;font:var(--t1) var(-
 footer .wrap{display:flex;flex-wrap:wrap;justify-content:space-between;gap:var(--s3)}
 footer .word{font-size:var(--t3);margin-right:var(--s3)}
 
+@media (max-width:1100px){
+ .hero .wrap{grid-template-columns:1fr}
+}
 @media (max-width:1000px){
  .grid3{grid-template-columns:repeat(2,1fr)}
  .grid4{grid-template-columns:repeat(2,1fr)}
@@ -163,12 +185,13 @@ footer .word{font-size:var(--t3);margin-right:var(--s3)}
 @media (max-width:720px){
  section{padding:var(--s16) 0}
  .hero{padding:var(--s12) 0 var(--s16)}
- .hero .wrap,.split,.cols3,.grid3,.grid4{grid-template-columns:1fr}
+ .hero .wrap,.split,.cols3,.grid3,.grid4,.dl{grid-template-columns:1fr}
  .nav li.l{display:none}
  h2{font-size:var(--t5)}
  .promise{padding:var(--s6)}
 }
 @media (prefers-reduced-motion:reduce){
+ details.card summary::before{transition:none}
  .cur{animation:none}
  html{scroll-behavior:auto}
 }
@@ -194,12 +217,12 @@ footer .word{font-size:var(--t3);margin-right:var(--s3)}
 <section class="hero" aria-labelledby="h-hero">
  <div class="wrap">
   <div class="hero-l">
-   <div class="chips"><span class="chip a">v0.3.0</span><span class="chip">Claude Code</span><span class="chip">Codex</span><span class="chip v">Cursor</span></div>
+   <div class="chips"><span class="chip a">v0.3.1</span><span class="chip">Claude Code</span><span class="chip">Codex</span><span class="chip v">Cursor</span></div>
    <h1 id="h-hero">Know what your agents know.<span class="cur" aria-hidden="true">▍</span></h1>
    <p class="lead">AYCA is a local-first terminal explorer for the context AI coding agents read: instruction files and their @imports, memory, rules, skills, subagents, commands, hooks, MCP servers, and what only exists at runtime.</p>
-   <div class="cmd"><span class="pr">$</span><code>go install github.com/R037/ayca/cmd/ayca@latest</code><button class="copy" type="button" aria-label="Copy install command" data-copy="go install github.com/R037/ayca/cmd/ayca@latest">copy</button></div>
-   <div class="btns"><a class="btn pri" href="#install">Get started</a><a class="btn" href="https://github.com/R037/ayca">View on GitHub</a></div>
-   <p class="fine">Read-only · no network calls · MIT</p>
+   <div class="cmd"><span class="pr">$</span><code>curl -fsSL https://ayca.roelnuyts.com/install.sh | sh</code><button class="copy" type="button" aria-label="Copy install command" data-copy="curl -fsSL https://ayca.roelnuyts.com/install.sh | sh">copy</button></div>
+   <div class="btns"><a class="btn pri" href="#install">Download</a><a class="btn" href="https://github.com/R037/ayca">View on GitHub</a></div>
+   <p class="fine">macOS · Linux · Windows · read-only · MIT</p>
   </div>
   <div class="term hero-t" role="img" aria-label="Mock of the AYCA terminal UI: a tree of global and project context on the left and the selected skill on the right.">
    <div class="bar"><i></i><i></i><i></i><b>ayca — ~/code/my-app</b></div>
@@ -337,9 +360,24 @@ footer .word{font-size:var(--t3);margin-right:var(--s3)}
   <div class="steps">
    <div class="step">
     <h3><span>1</span>Install</h3>
-    <div class="cmd"><span class="pr">$</span><code>go install github.com/R037/ayca/cmd/ayca@latest</code><button class="copy" type="button" aria-label="Copy go install command" data-copy="go install github.com/R037/ayca/cmd/ayca@latest">copy</button></div>
-    <p class="note">Needs Go 1.24.2+. Make sure $(go env GOPATH)/bin is on your PATH. Or from a clone:</p>
-    <div class="cmd"><span class="pr">$</span><code>git clone https://github.com/R037/ayca &amp;&amp; cd ayca &amp;&amp; make install</code><button class="copy" type="button" aria-label="Copy clone and install command" data-copy="git clone https://github.com/R037/ayca && cd ayca && make install">copy</button></div>
+    <div class="cmd"><span class="pr">$</span><code>curl -fsSL https://ayca.roelnuyts.com/install.sh | sh</code><button class="copy" type="button" aria-label="Copy install command" data-copy="curl -fsSL https://ayca.roelnuyts.com/install.sh | sh">copy</button></div>
+    <p class="note">macOS and Linux. Installs to ~/.local/bin, checks the SHA-256.</p>
+    <h4>Or download a binary</h4>
+    <div class="dl">
+     <div class="card" data-os="mac"><div class="os"><span>macOS</span><span class="chip a">your system</span></div><div class="btns"><a class="btn" href="https://github.com/R037/ayca/releases/latest/download/ayca_darwin_arm64.tar.gz">Apple silicon</a><a class="btn" href="https://github.com/R037/ayca/releases/latest/download/ayca_darwin_amd64.tar.gz">Intel</a></div></div>
+     <div class="card" data-os="linux"><div class="os"><span>Linux</span><span class="chip a">your system</span></div><div class="btns"><a class="btn" href="https://github.com/R037/ayca/releases/latest/download/ayca_linux_amd64.tar.gz">x86-64</a><a class="btn" href="https://github.com/R037/ayca/releases/latest/download/ayca_linux_arm64.tar.gz">ARM64</a></div></div>
+     <div class="card" data-os="windows"><div class="os"><span>Windows</span><span class="chip a">your system</span></div><div class="btns"><a class="btn" href="https://github.com/R037/ayca/releases/latest/download/ayca_windows_amd64.zip">x64</a><a class="btn" href="https://github.com/R037/ayca/releases/latest/download/ayca_windows_arm64.zip">ARM64</a></div></div>
+    </div>
+    <p class="small">Unsigned builds. On macOS, a browser download needs <code>xattr -d com.apple.quarantine ayca</code>. Checksums: <a href="https://github.com/R037/ayca/releases/latest/download/checksums.txt">checksums.txt</a></p>
+    <p class="small" style="margin-top:var(--s1)">Windows builds are new; report problems on <a href="https://github.com/R037/ayca/issues">GitHub</a>.</p>
+    <details class="card">
+     <summary>Build it yourself</summary>
+     <div class="inner">
+      <div class="cmd"><span class="pr">$</span><code>go install github.com/R037/ayca/cmd/ayca@latest</code><button class="copy" type="button" aria-label="Copy go install command" data-copy="go install github.com/R037/ayca/cmd/ayca@latest">copy</button></div>
+      <p class="note">Needs Go 1.24.2+. Make sure $(go env GOPATH)/bin is on your PATH. Or from a clone:</p>
+      <div class="cmd"><span class="pr">$</span><code>git clone https://github.com/R037/ayca &amp;&amp; cd ayca &amp;&amp; make install</code><button class="copy" type="button" aria-label="Copy clone and install command" data-copy="git clone https://github.com/R037/ayca && cd ayca && make install">copy</button></div>
+     </div>
+    </details>
    </div>
    <div class="step">
     <h3><span>2</span>Run it in a project</h3>
@@ -366,7 +404,7 @@ ayca --list --since 30d      # usage since 30 days ago">copy</button>
 <footer>
  <div class="wrap">
   <div><a class="word" href="#top">ayca<span class="cur" aria-hidden="true">▍</span></a>All Your Context Are Belong To Us.</div>
-  <div>v0.3.0 · MIT · <a href="https://github.com/R037/ayca">GitHub ↗</a> · <a href="https://www.roelnuyts.com/">by Roel Nuyts</a></div>
+  <div>v0.3.1 · MIT · <a href="https://github.com/R037/ayca">GitHub ↗</a> · <a href="https://www.roelnuyts.com/">by Roel Nuyts</a></div>
  </div>
 </footer>
 

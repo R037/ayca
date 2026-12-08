@@ -33,3 +33,19 @@ document.querySelectorAll('.copy').forEach(function (button) {
     }
   });
 });
+
+(function () {
+  const nav = navigator;
+  const platform = (nav.userAgentData && nav.userAgentData.platform) || nav.platform || '';
+  const ua = nav.userAgent || '';
+  const hint = platform + ' ' + ua;
+  let os = '';
+  // Check mobile first: Android and iOS user agents also mention Linux or Mac.
+  if (/android|iphone|ipad|ipod/i.test(hint)) os = '';
+  else if (/^win/i.test(platform) || (!platform && /windows/i.test(ua))) os = 'windows';
+  else if (/mac/i.test(platform) || (!platform && /macintosh/i.test(ua))) os = 'mac';
+  else if (/linux|x11|cros/i.test(hint)) os = 'linux';
+  if (!os) return;
+  const card = document.querySelector('.dl .card[data-os="' + os + '"]');
+  if (card) card.classList.add('is-yours');
+})();

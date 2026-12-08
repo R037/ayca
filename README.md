@@ -63,6 +63,47 @@ explanations come from built-in, per-agent rules, not from an LLM.
 
 ## Install
 
+### Download a prebuilt binary
+
+On macOS and Linux:
+
+```sh
+curl -fsSL https://ayca.roelnuyts.com/install.sh | sh
+```
+
+This downloads the right archive for your system, checks its SHA-256 and
+installs `ayca` to `~/.local/bin` (override with `AYCA_INSTALL_DIR`). It never
+uses `sudo`. Or download an archive yourself:
+
+| System | Archive |
+| --- | --- |
+| macOS, Apple silicon | [ayca_darwin_arm64.tar.gz](https://github.com/R037/ayca/releases/latest/download/ayca_darwin_arm64.tar.gz) |
+| macOS, Intel | [ayca_darwin_amd64.tar.gz](https://github.com/R037/ayca/releases/latest/download/ayca_darwin_amd64.tar.gz) |
+| Linux, x86-64 | [ayca_linux_amd64.tar.gz](https://github.com/R037/ayca/releases/latest/download/ayca_linux_amd64.tar.gz) |
+| Linux, ARM64 | [ayca_linux_arm64.tar.gz](https://github.com/R037/ayca/releases/latest/download/ayca_linux_arm64.tar.gz) |
+| Windows, x64 | [ayca_windows_amd64.zip](https://github.com/R037/ayca/releases/latest/download/ayca_windows_amd64.zip) |
+| Windows, ARM64 | [ayca_windows_arm64.zip](https://github.com/R037/ayca/releases/latest/download/ayca_windows_arm64.zip) |
+
+Verify an archive against
+[checksums.txt](https://github.com/R037/ayca/releases/latest/download/checksums.txt)
+(`sha256sum -c --ignore-missing checksums.txt`).
+
+On Windows, download the zip, extract `ayca.exe` and put it in a folder on your
+`PATH`. For example, in PowerShell:
+
+```powershell
+Invoke-WebRequest https://github.com/R037/ayca/releases/latest/download/ayca_windows_amd64.zip -OutFile ayca.zip; Expand-Archive ayca.zip -DestinationPath "$env:LOCALAPPDATA\Programs\ayca"
+```
+
+Then add `%LOCALAPPDATA%\Programs\ayca` to your `PATH`. Windows builds are new
+and less tested; please report problems.
+
+The binaries aren't signed. macOS quarantines a file downloaded with a
+browser (Gatekeeper); run `xattr -d com.apple.quarantine ./ayca` on it, or use
+the install script, since files downloaded with `curl` aren't quarantined.
+
+### Build it yourself
+
 Requires Go 1.24.2 or later.
 
 ```sh
@@ -826,6 +867,7 @@ behaviour; they don't come from inspecting a running agent. Other known limits:
 make test     # go test ./...
 make lint     # gofmt check + go vet
 make build    # ./bin/ayca
+make snapshot # all release archives into ./dist (needs network, publishes nothing)
 ```
 
 One discovery inventory powers every view. Discovery records *how* each item

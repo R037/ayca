@@ -2,7 +2,7 @@ VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 LDFLAGS := -s -w -X main.version=$(VERSION)
 PREFIX  ?= $(HOME)/.local
 
-.PHONY: build install test lint clean
+.PHONY: build install test lint snapshot clean
 
 build:
 	go build -ldflags "$(LDFLAGS)" -o bin/ayca ./cmd/ayca
@@ -22,5 +22,9 @@ lint:
 	@test -z "$$(gofmt -l .)" || (gofmt -l . && exit 1)
 	go vet ./...
 
+# Builds every release archive into dist/ without publishing anything.
+snapshot:
+	go run github.com/goreleaser/goreleaser/v2@latest release --snapshot --clean
+
 clean:
-	rm -rf bin
+	rm -rf bin dist
