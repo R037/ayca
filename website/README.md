@@ -40,4 +40,6 @@ script or cookies. The analytics backend lives on clawy in
 `~/Work/services/ayca-analytics`. It runs GoatCounter and a gate that allows
 only `POST /api/v0/count`. The `ayca-stats` Cloudflare tunnel exposes the
 gate at `stats.roelnuyts.com`. GoatCounter uses the IP address to derive a
-session hash without storing the address.
+session hash without storing the address. A view counts only for a GET
+that returns 200 HTML, is not a prefetch and sends `Sec-Fetch-Dest: document`
+(browsers do on navigation; most scanners posing as Chrome don't).

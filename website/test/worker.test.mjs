@@ -5,6 +5,14 @@ import worker from "../src/worker.js";
 const origin = "https://ayca.roelnuyts.com";
 const countUrl = "https://stats.roelnuyts.com/api/v0/count";
 
+const doc = { "Sec-Fetch-Dest": "document" };
+
+// Counting tests navigate like a browser; pass noDest to leave the header off.
+function withDest(init = {}) {
+  if (init.noDest) return init;
+  return { ...init, headers: { ...doc, ...init.headers } };
+}
+
 function setup(t, { token = "test-token", countFails = false, redirects = {} } = {}) {
   const calls = [];
   const assetRequests = [];
@@ -44,7 +52,7 @@ function setup(t, { token = "test-token", countFails = false, redirects = {} } =
     pending,
     async serve(pathOrRequest, init) {
       const request = typeof pathOrRequest === "string"
-        ? new Request(origin + pathOrRequest, init)
+        ? new Request(origin + pathOrRequest, withDest(init))
         : pathOrRequest;
       const response = await worker.fetch(request, env, ctx);
       await Promise.all(pending);
@@ -133,6 +141,7 @@ test("includes external referrer, campaign query, and available request metadata
   const request = new Request(origin + "/?utm_source=example&other=1", {
     headers: {
       Referer: "https://example.com/article",
+      ...doc,
       "User-Agent": "Test browser",
       "CF-Connecting-IP": "192.0.2.1",
     },
@@ -164,4 +173,13 @@ test("passes /index.html through whatever the assets return, with headers", asyn
   assert.equal(response.headers.get("Location"), "/");
   assert.equal(response.headers.get("X-Frame-Options"), "DENY");
   assert.equal(calls.length, 0);
+});
+
+test("skips counting without Sec-Fetch-Dest document", async (t) => {
+  const { serve, calls } = setup(t);
+  assert.equal((await serve("/", { noDest: true })).status, 200);
+  assert.equal((await serve("/", { headers: { "Sec-Fetch-Dest": "empty" } })).status, 200);
+  assert.equal(calls.length, 0);
+  assert.equal((await serve("/", { headers: { "Sec-Fetch-Dest": "Document" } })).status, 200);
+  assert.equal(calls.length, 1);
 });

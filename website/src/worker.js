@@ -56,6 +56,14 @@ async function countView(request, url, env) {
   }
 }
 
+function shouldCount(request, response, env) {
+  const prefetch = ["Sec-Purpose", "Purpose"].some((name) =>
+    request.headers.get(name)?.toLowerCase().includes("prefetch"));
+  return request.method === "GET" && response.status === 200 && isHtml(response)
+    && !prefetch && request.headers.get("Sec-Fetch-Dest")?.toLowerCase() === "document"
+    && Boolean(env.GOATCOUNTER_TOKEN);
+}
+
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
@@ -64,10 +72,7 @@ export default {
     }
 
     const response = await env.ASSETS.fetch(request);
-    const prefetch = ["Sec-Purpose", "Purpose"].some((name) =>
-      request.headers.get(name)?.toLowerCase().includes("prefetch"));
-    if (request.method === "GET" && response.status === 200 && isHtml(response)
-      && !prefetch && env.GOATCOUNTER_TOKEN) {
+    if (shouldCount(request, response, env)) {
       ctx.waitUntil(countView(request, url, env));
     }
     return withHeaders(response);
