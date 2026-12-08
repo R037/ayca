@@ -1,0 +1,375 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AYCA — Know what your agents know.</title>
+<meta name="description" content="AYCA is a local-first, read-only terminal explorer for the context AI coding agents read: Claude Code, Codex and Cursor. No network calls, no LLM.">
+<link rel="canonical" href="https://ayca.roelnuyts.com/">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://ayca.roelnuyts.com/">
+<meta property="og:title" content="AYCA — Know what your agents know">
+<meta property="og:description" content="AYCA is a local-first, read-only terminal explorer for the context AI coding agents read: Claude Code, Codex and Cursor. No network calls, no LLM.">
+<meta name="twitter:card" content="summary">
+<meta name="color-scheme" content="dark">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%230b0d0c'/%3E%3Crect x='12' y='6' width='9' height='20' fill='%23f2b441'/%3E%3C/svg%3E">
+<style>
+:root{
+--ink-0:#0b0d0c;--ink-1:#111513;--ink-2:#181d1a;--line:#26302b;--line-strong:#3a4740;
+--fg:#e6ebe7;--fg-muted:#9aa69f;--fg-faint:#66726b;
+--amber:#f2b441;--amber-dim:#8a6a2c;--mint:#7fd8a6;--sky:#79b8e6;--rose:#e8828a;--violet:#b9a3ef;
+--mono:ui-monospace,"JetBrains Mono","SF Mono","Cascadia Code",Menlo,Consolas,monospace;
+--sans:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",sans-serif;
+--t1:.75rem;--t2:.875rem;--t3:1rem;--t4:1.125rem;--t5:1.5rem;--t6:2rem;--t7:3rem;--t8:clamp(2.5rem,6vw,4.5rem);
+--s1:4px;--s2:8px;--s3:12px;--s4:16px;--s6:24px;--s8:32px;--s12:48px;--s16:64px;--s24:96px;
+--r-sm:4px;--r-md:8px;
+}
+*,*::before,*::after{box-sizing:border-box}
+html{scroll-behavior:smooth;scroll-padding-top:72px}
+body{margin:0;background:var(--ink-0);color:var(--fg);font:var(--t3)/1.6 var(--sans);font-variant-numeric:tabular-nums;-webkit-text-size-adjust:100%}
+::selection{background:var(--amber);color:var(--ink-0)}
+a{color:var(--sky);text-decoration:none}
+a:hover{text-decoration:underline}
+:focus-visible{outline:2px solid var(--amber);outline-offset:2px}
+h1,h2,h3,.mono{font-family:var(--mono)}
+h1,h2,h3{line-height:1.15;letter-spacing:-.02em;margin:0;font-weight:700}
+h1{font-size:var(--t8)}
+h2{font-size:var(--t6);max-width:30ch}
+h3{font-size:var(--t4)}
+p{margin:0;max-width:68ch}
+code{font-family:var(--mono);font-size:.9em;color:var(--fg);background:var(--ink-2);border:1px solid var(--line);border-radius:var(--r-sm);padding:0 var(--s1)}
+.wrap{max-width:1120px;margin:0 auto;padding:0 var(--s6)}
+section{padding:var(--s24) 0}
+.eyebrow{font:var(--t2)/1.2 var(--mono);color:var(--fg-faint);margin:0 0 var(--s3)}
+.sec-head{margin-bottom:var(--s12)}
+.muted{color:var(--fg-muted)}
+
+/* nav */
+.nav{position:sticky;top:0;z-index:10;background:var(--ink-0);border-bottom:1px solid var(--line)}
+.nav .wrap{display:flex;align-items:center;justify-content:space-between;height:56px}
+.nav ul{display:flex;gap:var(--s6);list-style:none;margin:0;padding:0;font:var(--t2) var(--mono);align-items:center}
+.nav a{color:var(--fg-muted)}
+.nav a:hover{color:var(--fg);text-decoration:none}
+.nav a.gh{color:var(--sky)}
+.word{font:700 var(--t4) var(--mono);color:var(--fg);letter-spacing:-.02em}
+.word:hover{text-decoration:none}
+.cur{color:var(--amber);animation:blink 1s steps(1) infinite}
+@keyframes blink{50%{opacity:0}}
+
+/* chips, buttons */
+.chip{display:inline-block;font:var(--t1)/1.6 var(--mono);border:1px solid var(--line-strong);border-radius:var(--r-sm);padding:0 var(--s2);color:var(--fg-muted);white-space:nowrap}
+.chip.a{color:var(--amber);border-color:var(--amber-dim)}
+.chip.m{color:var(--mint)}.chip.s{color:var(--sky)}.chip.v{color:var(--violet)}.chip.r{color:var(--rose)}
+.chips{display:flex;flex-wrap:wrap;gap:var(--s2)}
+.btn{display:inline-flex;align-items:center;height:40px;padding:0 var(--s4);font:600 var(--t2) var(--mono);border:1px solid var(--line-strong);border-radius:var(--r-sm);color:var(--fg);background:transparent;cursor:pointer}
+.btn:hover{text-decoration:none;background:var(--ink-2)}
+.btn.pri{background:var(--amber);border-color:var(--amber);color:var(--ink-0)}
+.btn.pri:hover{background:#f7c25f}
+.btns{display:flex;flex-wrap:wrap;gap:var(--s3)}
+
+/* command box */
+.cmd{display:flex;align-items:center;gap:var(--s3);background:var(--ink-1);border:1px solid var(--line-strong);border-radius:var(--r-md);padding:var(--s2) var(--s2) var(--s2) var(--s4);font:var(--t2) var(--mono);min-width:0}
+.cmd .pr{color:var(--mint);user-select:none}
+.cmd code{flex:1;min-width:0;overflow-x:auto;white-space:nowrap;background:none;border:0;padding:0;font-size:inherit}
+.copy{font:var(--t1) var(--mono);color:var(--fg-muted);background:transparent;border:1px solid var(--line-strong);border-radius:var(--r-sm);height:28px;padding:0 var(--s3);cursor:pointer;flex:none}
+.copy:hover{color:var(--fg);background:var(--ink-2)}
+.copy.done{color:var(--mint);border-color:var(--mint)}
+
+/* terminal */
+.term{background:var(--ink-1);border:1px solid var(--line-strong);border-radius:var(--r-md);min-width:0;overflow:hidden}
+.term.hero-t{box-shadow:0 20px 60px rgba(0,0,0,.5)}
+.term .bar{display:flex;align-items:center;gap:6px;padding:var(--s3) var(--s4);border-bottom:1px solid var(--line);position:relative}
+.term .bar i{width:10px;height:10px;border-radius:50%;background:var(--line-strong)}
+.term .bar b{position:absolute;left:0;right:0;text-align:center;font:400 var(--t1) var(--mono);color:var(--fg-faint);pointer-events:none}
+.term pre{margin:0;padding:var(--s4);overflow-x:auto;font:var(--t1)/1.5 var(--mono);color:var(--fg);tab-size:4}
+.f{color:var(--fg-faint)}.p{color:var(--sky)}.k{color:var(--amber)}.g{color:var(--mint)}.r{color:var(--rose)}.mu{color:var(--fg-muted)}.fg{color:var(--fg)}
+.sel{background:var(--ink-2);box-shadow:inset 2px 0 0 var(--amber)}
+
+/* hero */
+.hero{padding:var(--s16) 0 var(--s24)}
+.hero .wrap{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:var(--s8);align-items:center}
+.hero-l{display:flex;flex-direction:column;gap:var(--s6);min-width:0}
+.hero h1 .cur{margin-left:2px}
+.lead{font-size:var(--t4);color:var(--fg-muted)}
+.hero-t pre{font-size:11px;line-height:1.55}
+.hero-l .cmd,.hero-l .cmd code{font-size:13px}
+#usage .term pre{font-size:11.5px}
+.fine{font:var(--t1) var(--mono);color:var(--fg-faint)}
+
+/* problem */
+.problem{border-block:1px solid var(--line);padding:var(--s16) 0}
+.cols3{display:grid;grid-template-columns:repeat(3,1fr);gap:var(--s8);margin-top:var(--s12)}
+.cols3 h3{color:var(--amber);margin-bottom:var(--s2);font-size:var(--t3)}
+.cols3 p{color:var(--fg-muted)}
+
+/* cards */
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:var(--s4)}
+.card{background:var(--ink-1);border:1px solid var(--line);border-radius:var(--r-md);padding:var(--s6)}
+.card:hover{border-color:var(--line-strong)}
+.card .lab{font:var(--t1) var(--mono);color:var(--amber);margin-bottom:var(--s3)}
+.card h3{margin-bottom:var(--s2)}
+.card p{color:var(--fg-muted);font-size:var(--t2)}
+.card ul{margin:var(--s4) 0 0;padding:0;list-style:none;color:var(--fg-muted);font-size:var(--t2)}
+.card li{padding:var(--s1) 0 var(--s1) var(--s4);position:relative}
+.card li::before{content:"›";position:absolute;left:0;color:var(--amber)}
+
+/* usage */
+.split{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.35fr);gap:var(--s12);align-items:start}
+.split p{color:var(--fg-muted)}
+.ticks{list-style:none;padding:0;margin:var(--s6) 0 0;font:var(--t2)/1.5 var(--mono);display:grid;gap:var(--s3)}
+.ticks li{padding-left:var(--s6);position:relative;color:var(--fg)}
+.ticks li::before{content:"✓";position:absolute;left:0;color:var(--mint)}
+
+/* table */
+.tw{overflow-x:auto;border:1px solid var(--line-strong);border-radius:var(--r-md);background:var(--ink-1)}
+table{border-collapse:collapse;width:100%;font:var(--t2) var(--mono);min-width:720px}
+th,td{text-align:left;padding:var(--s3) var(--s4);border-bottom:1px solid var(--line);white-space:nowrap}
+th{color:var(--fg-faint);font-weight:400;font-size:var(--t1);background:var(--ink-0)}
+tr:last-child td{border-bottom:0}
+td.n,th.n{text-align:right}
+td.sv{color:var(--amber);text-align:right}
+.cap{font:var(--t1) var(--mono);color:var(--fg-faint);margin-top:var(--s3)}
+.prune p{margin-bottom:var(--s8)}
+
+/* scopes */
+.scopes{display:flex;flex-wrap:wrap;gap:var(--s3);align-items:center;margin-top:var(--s8)}
+.scopes p{color:var(--fg-muted);font-size:var(--t2)}
+
+/* promise */
+.promise{background:var(--ink-1);border:1px solid var(--line);border-left:3px solid var(--amber);border-radius:var(--r-md);padding:var(--s8)}
+.promise h2{font-size:var(--t5);margin-bottom:var(--s6)}
+.grid4{display:grid;grid-template-columns:repeat(4,1fr);gap:var(--s6)}
+.grid4 .lab{font:var(--t2) var(--mono);color:var(--amber);margin-bottom:var(--s2)}
+.grid4 p{color:var(--fg-muted);font-size:var(--t2)}
+
+/* install */
+.steps{display:grid;gap:var(--s8);max-width:760px}
+.step h3{margin-bottom:var(--s3)}
+.step h3 span{color:var(--amber);margin-right:var(--s2)}
+.step .cmd+.cmd{margin-top:var(--s2)}
+.note{font-size:var(--t2);color:var(--fg-muted);margin:var(--s3) 0}
+.block{position:relative;background:var(--ink-1);border:1px solid var(--line-strong);border-radius:var(--r-md)}
+.block pre{margin:0;padding:var(--s4);padding-right:90px;overflow-x:auto;font:var(--t2)/1.7 var(--mono)}
+.block .copy{position:absolute;top:var(--s2);right:var(--s2)}
+
+footer{border-top:1px solid var(--line);padding:var(--s8) 0;font:var(--t1) var(--mono);color:var(--fg-faint)}
+footer .wrap{display:flex;flex-wrap:wrap;justify-content:space-between;gap:var(--s3)}
+footer .word{font-size:var(--t3);margin-right:var(--s3)}
+
+@media (max-width:1000px){
+ .grid3{grid-template-columns:repeat(2,1fr)}
+ .grid4{grid-template-columns:repeat(2,1fr)}
+}
+@media (max-width:720px){
+ section{padding:var(--s16) 0}
+ .hero{padding:var(--s12) 0 var(--s16)}
+ .hero .wrap,.split,.cols3,.grid3,.grid4{grid-template-columns:1fr}
+ .nav li.l{display:none}
+ h2{font-size:var(--t5)}
+ .promise{padding:var(--s6)}
+}
+@media (prefers-reduced-motion:reduce){
+ .cur{animation:none}
+ html{scroll-behavior:auto}
+}
+</style>
+</head>
+<body>
+<header class="nav">
+ <div class="wrap">
+  <a class="word" href="#top" aria-label="ayca home">ayca<span class="cur" aria-hidden="true">▍</span></a>
+  <nav aria-label="Main">
+   <ul>
+    <li class="l"><a href="#features">Features</a></li>
+    <li class="l"><a href="#usage">Usage</a></li>
+    <li class="l"><a href="#prune">Prune</a></li>
+    <li class="l"><a href="#install">Install</a></li>
+    <li><a class="gh" href="https://github.com/R037/ayca">GitHub ↗</a></li>
+   </ul>
+  </nav>
+ </div>
+</header>
+
+<main id="top">
+<section class="hero" aria-labelledby="h-hero">
+ <div class="wrap">
+  <div class="hero-l">
+   <div class="chips"><span class="chip a">v0.3.0</span><span class="chip">Claude Code</span><span class="chip">Codex</span><span class="chip v">Cursor</span></div>
+   <h1 id="h-hero">Know what your agents know.<span class="cur" aria-hidden="true">▍</span></h1>
+   <p class="lead">AYCA is a local-first terminal explorer for the context AI coding agents read: instruction files and their @imports, memory, rules, skills, subagents, commands, hooks, MCP servers, and what only exists at runtime.</p>
+   <div class="cmd"><span class="pr">$</span><code>go install github.com/R037/ayca/cmd/ayca@latest</code><button class="copy" type="button" aria-label="Copy install command" data-copy="go install github.com/R037/ayca/cmd/ayca@latest">copy</button></div>
+   <div class="btns"><a class="btn pri" href="#install">Get started</a><a class="btn" href="https://github.com/R037/ayca">View on GitHub</a></div>
+   <p class="fine">Read-only · no network calls · MIT</p>
+  </div>
+  <div class="term hero-t" role="img" aria-label="Mock of the AYCA terminal UI: a tree of global and project context on the left and the selected skill on the right.">
+   <div class="bar"><i></i><i></i><i></i><b>ayca — ~/code/my-app</b></div>
+<pre aria-hidden="true"><span class="mu">Agent: Claude Code (a) · View: Hierarchy (1-4) · Working dir: .</span>
+<span class="f">╭──────────────────────────────╮╭─────────────────────────────────────────╮</span>
+<span class="f">│</span><span class="f">▼</span> <span class="fg">Global context</span> <span class="p">(~/.claude)</span>  <span class="f">││</span><span class="fg">Skills</span> <span class="f">›</span> <span class="fg">frontend-design</span>                 <span class="f">│</span>
+<span class="f">│  ▼</span> <span class="fg">Instructions (1)</span>          <span class="f">││</span><span class="mu">Path</span>  <span class="p">~/.claude/skills/frontend-design/</span>  <span class="f">│</span>
+<span class="f">│    └─ ▸</span> <span class="p">~/.claude/CLAUDE.md</span>  <span class="f">││</span><span class="mu">File</span>  644 B · ~161 tokens (est.)         <span class="f">│</span>
+<span class="f">│  ▼</span> <span class="fg">Skills (2)</span>                <span class="f">││</span><span class="mu">Usage</span> <span class="g">9</span> sessions · 2d ago                <span class="f">│</span>
+<span class="f">│</span><span class="sel">    ├─ ▸ frontend-design  <span class="g">9×</span>  </span><span class="f">││─────────────────────────────────────────│</span>
+<span class="f">│    └─ ▸</span> pdf          <span class="r">unused</span>  <span class="f">││</span>  <span class="mu">name:</span> frontend-design                  <span class="f">│</span>
+<span class="f">│  ▼</span> <span class="fg">Subagents (1)</span>             <span class="f">││</span>  <span class="mu">description:</span> Build distinctive,        <span class="f">│</span>
+<span class="f">│    └─ ▸</span> reviewer.md      <span class="g">4×</span>  <span class="f">││</span>  production-grade frontend interfaces.  <span class="f">│</span>
+<span class="f">│▼</span> <span class="fg">Project context (3)</span>         <span class="f">││</span>                                         <span class="f">│</span>
+<span class="f">│  ▼</span> <span class="fg">Instructions (2)</span>          <span class="f">││</span>  <span class="fg">Frontend design</span>                        <span class="f">│</span>
+<span class="f">│    ├─ ▸</span> CLAUDE.md            <span class="f">││</span>  Pick a clear aesthetic direction       <span class="f">│</span>
+<span class="f">│    └─ •</span> CLAUDE.local.md      <span class="f">││</span>  before writing any code.               <span class="f">│</span>
+<span class="f">│  ▼</span> <span class="fg">Skills (1)</span>                <span class="f">││</span>                                         <span class="f">│</span>
+<span class="f">│    └─ ▸</span> deploy           <span class="g">3×</span>  <span class="f">││</span>                                         <span class="f">│</span>
+<span class="f">╰──────────────────────────────╯╰─────────────────────────────────────────╯</span>
+<span class="k">↑↓</span> move  <span class="k">←→</span> fold  <span class="k">enter</span> read  <span class="k">1-4</span> view  <span class="k">a</span> agent  <span class="k">e</span> explain  <span class="k">/</span> filter  <span class="k">q</span> quit</pre>
+  </div>
+ </div>
+</section>
+
+<section class="problem" aria-labelledby="h-problem">
+ <div class="wrap">
+  <p class="eyebrow">// the problem</p>
+  <h2 id="h-problem">Every session starts with context you never see.</h2>
+  <div class="cols3">
+   <div><h3>Scattered.</h3><p>Instructions, skills and servers live in a dozen places: the project, its parent folders, your home directory, managed policy.</p></div>
+   <div><h3>Invisible.</h3><p>Skills cost their name and description in every session, whether you use them or not. MCP tool definitions often cost more.</p></div>
+   <div><h3>Unexplained.</h3><p>Why did this file load? Why didn't that one? Each agent has its own rules, and they change between versions.</p></div>
+  </div>
+ </div>
+</section>
+
+<section id="features" aria-labelledby="h-feat">
+ <div class="wrap">
+  <div class="sec-head"><p class="eyebrow">// what it does</p><h2 id="h-feat">Explore, read, understand, improve.</h2></div>
+  <div class="grid3">
+   <article class="card"><div class="lab">01 · views</div><h3>Four views of one inventory.</h3><p>Hierarchy, effective context, filesystem and inventory. Press 1–4; each view keeps its own cursor and folds.</p></article>
+   <article class="card"><div class="lab">02 · read</div><h3>Open a skill like a folder.</h3><p>Read its SKILL.md, follow links to reference docs and scripts, and come back to where you were.</p></article>
+   <article class="card"><div class="lab">03 · explain</div><h3>Ask why.</h3><p>For any item: what it is, where it comes from, how it is discovered and when it loads. Built-in per-agent rules, not an LLM.</p></article>
+   <article class="card"><div class="lab">04 · effective</div><h3>Context from any folder.</h3><p>Pick a working directory and see which context applies from there, which is shadowed, and why.</p></article>
+   <article class="card"><div class="lab">05 · budget</div><h3>Startup budget.</h3><p>An estimate of what each agent loads before you type a word, largest first, against your context window.</p></article>
+   <article class="card"><div class="lab">06 · usage</div><h3>Usage history.</h3><p>How often each skill, subagent, command and MCP server was actually used, read from the agents' own session files.</p></article>
+  </div>
+ </div>
+</section>
+
+<section id="usage" aria-labelledby="h-usage" style="padding-top:0">
+ <div class="wrap split">
+  <div>
+   <p class="eyebrow">// new in 0.3</p>
+   <h2 id="h-usage" style="margin-bottom:var(--s6)">See what you load, next to what you use.</h2>
+   <p>AYCA reads the session files Claude Code and Codex keep on disk and counts which skills, subagents, commands and MCP servers were used, and when. It keeps names, ids and times and nothing else: never message text, tool inputs or results. Nothing is written and nothing is cached.</p>
+   <ul class="ticks">
+    <li>Per item: sessions, calls, first and last use, and use in this project</li>
+    <li>Codex skill use inferred from SKILL.md reads, and marked as such</li>
+    <li>Things you still use that no longer exist, listed separately</li>
+    <li>Turn it off with <code>--no-usage</code></li>
+   </ul>
+  </div>
+  <div class="term" role="img" aria-label="Sample output of ayca --list --agent claude showing startup tokens per item and how long ago each was used.">
+   <div class="bar"><i></i><i></i><i></i><b>ayca --list --agent claude</b></div>
+<pre aria-hidden="true"><span class="fg">Startup context (estimate)</span>
+  claude   <span class="k">~2.7k</span> tokens  <span class="mu">1.3% of 200k</span>
+
+     <span class="k">565</span>  <span class="fg">~/.claude/CLAUDE.md</span>   <span class="mu">full text</span>
+     <span class="k">255</span>  <span class="fg">docs</span>                  <span class="mu">name + description</span>   <span class="g">1 session · 15d ago</span>
+     <span class="k">245</span>  <span class="fg">spreadsheets</span>          <span class="mu">name + description</span>   <span class="r">never (since 2026-10-27)</span>
+     <span class="k">243</span>  <span class="fg">slides</span>                <span class="mu">name + description</span>   <span class="r">never (since 2026-10-27)</span>
+     <span class="k">236</span>  <span class="fg">word-docs</span>             <span class="mu">name + description</span>   <span class="r">never (since 2026-10-27)</span>
+     <span class="k">147</span>  <span class="fg">deep-research</span>         <span class="mu">name + description</span>   <span class="r">never (since 2026-10-27)</span>
+     <span class="k">111</span>  <span class="fg">pdf</span>                   <span class="mu">name + description</span>   <span class="g">1 session · 15d ago</span>
+      <span class="k">95</span>  <span class="fg">prune-context</span>         <span class="mu">name + description</span>   <span class="g">1 session · 18d ago</span>
+      <span class="k">25</span>  <span class="fg">coder.md</span>              <span class="mu">name + description</span>   <span class="g">21 sessions · &lt;1h ago</span>
+      <span class="k">20</span>  <span class="fg">committer.md</span>          <span class="mu">name + description</span>   <span class="g">18 sessions · &lt;1h ago</span>
+
+  <span class="mu">listed but never used: <span class="k">11 items, 1.6k tokens</span></span>
+  <span class="mu">(history since 2026-10-27, 32 sessions)</span></pre>
+  </div>
+ </div>
+</section>
+
+<section id="prune" class="prune" aria-labelledby="h-prune" style="padding-top:0">
+ <div class="wrap">
+  <div class="sec-head" style="margin-bottom:var(--s6)"><p class="eyebrow">// prune-context skill</p><h2 id="h-prune" style="max-width:32ch">Let your agent do the cleanup, with your approval.</h2></div>
+  <p class="muted">AYCA ships a skill for Claude Code and Codex. The agent runs <code>ayca --json</code>, reads the startup budget and the usage history, and proposes cuts, largest saving first. It changes nothing until you approve each one, and prefers reversible changes: archive instead of delete, switch off instead of uninstall.</p>
+  <div class="tw" tabindex="0" role="region" aria-label="Example prune proposals">
+   <table>
+    <thead><tr><th>Item</th><th>Scope</th><th class="n">Startup tokens</th><th>Used</th><th>Proposal</th><th class="n">Saves</th></tr></thead>
+    <tbody>
+     <tr><td>office skills (4)</td><td class="muted">global</td><td class="n">960</td><td class="muted">0 since 2026-10-27</td><td><span class="chip m">switch off</span></td><td class="sv">960</td></tr>
+     <tr><td>deep-research</td><td class="muted">global</td><td class="n">147</td><td class="muted">0 since 2026-10-27</td><td><span class="chip m">switch off</span></td><td class="sv">147</td></tr>
+     <tr><td>CLAUDE.md "Project layout" section</td><td class="muted">project</td><td class="n">410</td><td class="muted">n/a</td><td><span class="chip s">trim</span></td><td class="sv">380</td></tr>
+     <tr><td>broken @import docs/old.md</td><td class="muted">project</td><td class="n">—</td><td class="muted">n/a</td><td><span class="chip r">fix</span></td><td class="sv">—</td></tr>
+    </tbody>
+   </table>
+  </div>
+  <p class="cap">Example output. Numbers vary per setup.</p>
+ </div>
+</section>
+
+<section aria-labelledby="h-cov" style="padding-top:0">
+ <div class="wrap">
+  <div class="sec-head"><p class="eyebrow">// coverage</p><h2 id="h-cov">Three agents, every scope.</h2></div>
+  <div class="grid3">
+   <article class="card"><span class="chip a">Claude Code</span><ul><li>CLAUDE.md and @imports</li><li>auto memory</li><li>rules, skills, plugins</li><li>subagents, commands</li><li>output styles, hooks</li><li>MCP servers</li></ul></article>
+   <article class="card"><span class="chip s">Codex</span><ul><li>AGENTS.md (and overrides)</li><li>skills</li><li>custom prompts</li><li>MCP servers</li><li>config</li></ul></article>
+   <article class="card"><span class="chip v">Cursor</span><ul><li>rules (.cursor/rules, .mdc)</li><li>AGENTS.md</li><li>MCP servers</li></ul></article>
+  </div>
+  <div class="scopes"><span class="chip">project</span><span class="chip">ancestor</span><span class="chip">global</span><span class="chip">system</span><p>From your project up through its parent folders, your home directory and managed policy.</p></div>
+ </div>
+</section>
+
+<section aria-labelledby="h-ro" style="padding-top:0">
+ <div class="wrap">
+  <div class="promise">
+   <h2 id="h-ro">Look, don't touch.</h2>
+   <div class="grid4">
+    <div><div class="lab">no writes</div><p>Never creates, changes or deletes a file.</p></div>
+    <div><div class="lab">no execution</div><p>Never runs agents, hooks, scripts or MCP servers.</p></div>
+    <div><div class="lab">no network</div><p>Makes no network calls.</p></div>
+    <div><div class="lab">no secrets</div><p>Masks secrets in MCP and hook config.</p></div>
+   </div>
+  </div>
+ </div>
+</section>
+
+<section id="install" aria-labelledby="h-inst" style="padding-top:0">
+ <div class="wrap">
+  <div class="sec-head"><p class="eyebrow">// install</p><h2 id="h-inst">Up and running in a minute.</h2></div>
+  <div class="steps">
+   <div class="step">
+    <h3><span>1</span>Install</h3>
+    <div class="cmd"><span class="pr">$</span><code>go install github.com/R037/ayca/cmd/ayca@latest</code><button class="copy" type="button" aria-label="Copy go install command" data-copy="go install github.com/R037/ayca/cmd/ayca@latest">copy</button></div>
+    <p class="note">Needs Go 1.24.2+. Make sure $(go env GOPATH)/bin is on your PATH. Or from a clone:</p>
+    <div class="cmd"><span class="pr">$</span><code>git clone https://github.com/R037/ayca &amp;&amp; cd ayca &amp;&amp; make install</code><button class="copy" type="button" aria-label="Copy clone and install command" data-copy="git clone https://github.com/R037/ayca && cd ayca && make install">copy</button></div>
+   </div>
+   <div class="step">
+    <h3><span>2</span>Run it in a project</h3>
+    <div class="cmd"><span class="pr">$</span><code>ayca</code><button class="copy" type="button" aria-label="Copy ayca command" data-copy="ayca">copy</button></div>
+   </div>
+   <div class="step">
+    <h3><span>3</span>Script it</h3>
+    <div class="block">
+<pre><span class="g">$</span> ayca --list                  <span class="f"># plain text, no TUI</span>
+<span class="g">$</span> ayca --json                  <span class="f"># for scripts and agents</span>
+<span class="g">$</span> ayca --agent claude,cursor   <span class="f"># only some agents</span>
+<span class="g">$</span> ayca --list --since 30d      <span class="f"># usage since 30 days ago</span></pre>
+     <button class="copy" type="button" aria-label="Copy script examples" data-copy="ayca --list                  # plain text, no TUI
+ayca --json                  # for scripts and agents
+ayca --agent claude,cursor   # only some agents
+ayca --list --since 30d      # usage since 30 days ago">copy</button>
+    </div>
+   </div>
+  </div>
+ </div>
+</section>
+</main>
+
+<footer>
+ <div class="wrap">
+  <div><a class="word" href="#top">ayca<span class="cur" aria-hidden="true">▍</span></a>All Your Context Are Belong To Us.</div>
+  <div>v0.3.0 · MIT · <a href="https://github.com/R037/ayca">GitHub ↗</a> · <a href="https://www.roelnuyts.com/">by Roel Nuyts</a></div>
+ </div>
+</footer>
+
+<script src="app.js" defer></script>
+</body>
+</html>

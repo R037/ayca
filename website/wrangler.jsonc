@@ -1,0 +1,16 @@
+{
+  "name": "ayca-site",
+  "main": "src/worker.js",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "../site",
+    "binding": "ASSETS",
+    "run_worker_first": true
+  },
+  "routes": [{ "pattern": "ayca.roelnuyts.com", "custom_domain": true }],
+  "vars": {
+    "GOATCOUNTER_URL": "https://stats.roelnuyts.com/api/v0/count"
+  },
+  "workers_dev": false,
+  "preview_urls": false
+}
